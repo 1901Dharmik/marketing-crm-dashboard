@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "shadcn-table": {
+      "commit": "1a909ecc2eb5786539eca82bc5dc39a37f2d56cf",
+      "computedHash": "64c79bc383b8ffdb84719e907cafb36d8309871867ced5ff6141f33afc78143d",
+      "skillPath": "skills/shadcn-table/SKILL.md",
+      "source": "anindosarker/shadcn-table",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

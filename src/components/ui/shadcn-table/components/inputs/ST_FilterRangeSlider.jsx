@@ -1,0 +1,128 @@
+import { useRef, useState } from 'react';
+import { useSelector } from '@tanstack/react-store';
+import { Slider } from '@/components/ui/slider';
+import { getColumnFilterFnName } from '@/components/ui/shadcn-table/shared/utils/column.utils';
+import { parseFromValuesOrFunc } from '@/components/ui/shadcn-table/shared/utils/utils';
+import { useST_ComposedRef } from '@/components/ui/shadcn-table/hooks/useST_ComposedRef';
+
+export const ST_FilterRangeSlider = (
+  {
+    header,
+    ...rest
+  }
+) => {
+  const table = header.table;
+  const {
+    options: { enableColumnFilterModes, enableFacetedValues, localization },
+    refs: { filterInputRefs },
+  } = table;
+  const { column } = header;
+  const { columnDef } = column;
+  const {
+    stFilterSliderProps
+  } = table.options;
+  const {
+    stFilterSliderProps: columnFilterSliderProps
+  } = columnDef;
+  useSelector(table.atoms.columnFilters);
+  useSelector(table.atoms.globalFilter);
+
+  const currentFilterOption = getColumnFilterFnName(columnDef);
+
+  const showChangeModeButton =
+    enableColumnFilterModes && columnDef.enableColumnFilterModes !== false;
+
+  const sliderProps = {
+    ...parseFromValuesOrFunc(stFilterSliderProps, { column, table }),
+    ...parseFromValuesOrFunc(columnFilterSliderProps, { column, table }),
+    ...rest,
+  };
+
+  const sliderRootRef = useRef(null);
+  const attachSliderRef = useST_ComposedRef(sliderRootRef, sliderProps.ref);
+
+  let [min, max] =
+    sliderProps.min !== undefined && sliderProps.max !== undefined
+      ? [sliderProps.min, sliderProps.max]
+      : ((enableFacetedValues
+          ? column.getFacetedMinMaxValues()
+          : undefined) ?? [0, 1]);
+
+  if (Array.isArray(min)) min = min[0];
+  if (Array.isArray(max)) max = max[0];
+  if (min === null) min = 0;
+  if (max === null) max = 1;
+
+  const [filterValues, setFilterValues] = useState([min, max]);
+  const columnFilterValue = column.getFilterValue();
+
+  // prevent moving the focus to the next/prev cell when using the arrow keys
+  const handleKeyDown = (event) => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.stopPropagation();
+    }
+  };
+
+  // An outside filter change or a new facet range resets the thumbs.
+  const [prevSync, setPrevSync] = useState({ columnFilterValue, max, min });
+  if (
+    prevSync.columnFilterValue !== columnFilterValue ||
+    prevSync.max !== max ||
+    prevSync.min !== min
+  ) {
+    setPrevSync({ columnFilterValue, max, min });
+    if (columnFilterValue === undefined) {
+      setFilterValues([min, max]);
+    } else if (Array.isArray(columnFilterValue)) {
+      setFilterValues(columnFilterValue);
+    }
+  }
+
+  return (
+    <div className="flex flex-col">
+      {/* The shadcn slider root is always full width, so this row insets it
+          by the thumb radius (size-3) to keep the thumbs inside the cell, and
+          gives the thumbs the text fields' height. */}
+      <div className="flex h-8 items-center px-1.5">
+        <Slider
+          max={max}
+          min={min}
+          onValueChange={(values) => {
+            setFilterValues(values);
+          }}
+          onValueCommit={(value) => {
+            if (Array.isArray(value)) {
+              if (value[0] <= min && value[1] >= max) {
+                column.setFilterValue(undefined);
+              } else {
+                column.setFilterValue(value);
+              }
+            }
+          }}
+          onKeyDown={handleKeyDown}
+          value={filterValues}
+          {...sliderProps}
+          ref={(node) => {
+            if (node) {
+              // eslint-disable-next-line react-hooks/immutability -- runs in the ref callback, not render; filterInputRefs is the table's mutable ref bag
+              filterInputRefs.current[`${column.id}-0`] =
+                node.querySelector('[data-slot="slider-thumb"]');
+            }
+            return attachSliderRef(node);
+          }}
+        />
+      </div>
+      {showChangeModeButton ? (
+        <p className="mt-1.5 block text-xs leading-[0.8rem] whitespace-nowrap text-muted-foreground">
+          {localization.filterMode.replace(
+            '{filterType}',
+            localization[
+              `filter${currentFilterOption?.charAt(0)?.toUpperCase() +
+currentFilterOption?.slice(1)}`
+            ],
+          )}
+        </p>
+      ) : null}
+    </div>
+  );
+};

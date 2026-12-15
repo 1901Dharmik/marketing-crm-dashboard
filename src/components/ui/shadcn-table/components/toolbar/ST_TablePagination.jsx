@@ -1,0 +1,341 @@
+import { cva } from 'class-variance-authority';
+import { createElement } from 'react';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from '@/components/ui/native-select';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+} from '@/components/ui/pagination';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { cn } from '@/lib/utils';
+import { getPaginationItems, getST_ShownRowRange } from '@/components/ui/shadcn-table/shared/utils/pagination.utils';
+import { parseFromValuesOrFunc } from '@/components/ui/shadcn-table/shared/utils/utils';
+import { ST_Tooltip } from '@/components/ui/shadcn-table/components/buttons/ST_Tooltip';
+import { useST_MediaQuery } from '@/components/ui/shadcn-table/hooks/useST_MediaQuery';
+import { useSTContext } from '@/components/ui/shadcn-table/context/ST_TableContext';
+
+const defaultRowsPerPage = [5, 10, 15, 20, 25, 30, 50, 100];
+
+const tablePaginationVariants = cva(
+  'relative z-2 flex flex-wrap items-center gap-2 justify-self-end px-2 py-2.5 justify-center md:justify-between',
+);
+
+export const ST_TablePagination = (
+  {
+    position = 'bottom',
+    ...rest
+  }
+) => {
+  const table = useSTContext();
+  const isMobile = useST_MediaQuery('(max-width:720px)');
+
+  const {
+    options: {
+      enableToolbarInternalActions,
+      icons: { ChevronLeftIcon, ChevronRightIcon, FirstPageIcon, LastPageIcon },
+      id,
+      localization,
+      paginationDisplayMode,
+    },
+  } = table;
+  const {
+    stPaginationProps
+  } = table.options;
+
+  const paginationProps = {
+    ...parseFromValuesOrFunc(stPaginationProps, {
+      table,
+    }),
+    ...rest,
+  };
+
+  const {
+    SelectProps = {},
+    boundaryCount,
+    disabled = false,
+    hideNextButton,
+    hidePrevButton,
+    rowsPerPageOptions = defaultRowsPerPage,
+    showFirstButton,
+    showLastButton,
+    showRowsPerPage = true,
+    siblingCount,
+    ...restPaginationProps
+  } = paginationProps ?? {};
+
+  if (isMobile && SelectProps?.native !== false) {
+    SelectProps.native = true;
+  }
+
+  const {
+    children: selectPropsChildren,
+    native,
+    ...selectTriggerProps
+  } = SelectProps;
+
+  const navItems = {
+    first: { Icon: FirstPageIcon, label: localization.goToFirstPage },
+    last: { Icon: LastPageIcon, label: localization.goToLastPage },
+    next: { Icon: ChevronRightIcon, label: localization.goToNextPage },
+    previous: { Icon: ChevronLeftIcon, label: localization.goToPreviousPage },
+  };
+
+  // The row and page counts come from the pre-paginated row model, so the
+  // selector lists every slice that feeds it, and the row pins the label
+  // range counts.
+  return (
+    <table.Subscribe
+      selector={(state) => ({
+        columnFilterFns: state.columnFilterFns,
+        columnFilters: state.columnFilters,
+        expanded: state.expanded,
+        globalFilter: state.globalFilter,
+        globalFilterFn: state.globalFilterFn,
+        grouping: state.grouping,
+        pagination: state.pagination,
+        rowPinning: state.rowPinning,
+      })}
+    >
+      {({ pagination: { pageIndex = 0, pageSize = 10 } }) => {
+        const totalRowCount = table.getRowCount();
+        const numberOfPages = table.getPageCount();
+        const showFirstLastPageButtons = numberOfPages > 2;
+        const showFirstPageButton = showFirstButton ?? showFirstLastPageButtons;
+        const showLastPageButton = showLastButton ?? showFirstLastPageButtons;
+        const lastRowIndex = Math.min(
+          pageIndex * pageSize + pageSize,
+          totalRowCount,
+        );
+        const disableBack = pageIndex <= 0 || disabled;
+        const disableNext = lastRowIndex >= totalRowCount || disabled;
+        const shownRowRange = getST_ShownRowRange(table, {
+          pageIndex,
+          pageSize,
+          totalRowCount,
+        });
+        const rangeLabel = (
+          <span className="mx-1 min-w-[8ch] text-center text-sm">{`${
+            shownRowRange.lastRowIndex === 0
+              ? 0
+              : (shownRowRange.firstRowIndex + 1).toLocaleString(
+                  localization.language,
+                )
+          }-${shownRowRange.lastRowIndex.toLocaleString(localization.language)} ${
+            localization.of
+          } ${totalRowCount.toLocaleString(localization.language)}`}</span>
+        );
+
+        return (
+          <div
+            className={cn(
+              tablePaginationVariants(),
+                position === 'top' && 'w-full border-b border-border',
+              position === 'top' && enableToolbarInternalActions && 'mt-12',
+              restPaginationProps?.className,
+            )}
+          >
+            {showRowsPerPage && (
+              <div className="flex shrink-0 items-center gap-2">
+                <Label htmlFor={`st-rows-per-page-${id}`} className="shrink-0 whitespace-nowrap">
+                  {localization.rowsPerPage}
+                </Label>
+                {native ? (
+                  <NativeSelect
+                    aria-label={localization.rowsPerPage}
+                    disabled={disabled}
+                    id={`st-rows-per-page-${id}`}
+                    onChange={(event) => table.setPageSize(+event.target.value)}
+                    value={pageSize}
+                    {...selectTriggerProps}
+                  >
+                    {selectPropsChildren ??
+                      rowsPerPageOptions.map((option) => {
+                        const value =
+                          typeof option !== 'number' ? option.value : option;
+                        const label =
+                          typeof option !== 'number'
+                            ? option.label
+                            : `${option}`;
+                        return (
+                          <NativeSelectOption key={value} value={value}>
+                            {label}
+                          </NativeSelectOption>
+                        );
+                      })}
+                  </NativeSelect>
+                ) : (
+                  <Select
+                    disabled={disabled}
+                    onValueChange={(value) => table.setPageSize(+value)}
+                    value={String(pageSize)}
+                  >
+                    <SelectTrigger
+                      aria-label={localization.rowsPerPage}
+                      id={`st-rows-per-page-${id}`}
+                      size="sm"
+                      {...selectTriggerProps}
+                      className={cn('h-7 w-auto shrink-0 gap-3 px-2 py-1.5 shadow-none focus:ring-0', selectTriggerProps?.className)}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {selectPropsChildren ??
+                        rowsPerPageOptions.map((option) => {
+                          const value =
+                            typeof option !== 'number' ? option.value : option;
+                          const label =
+                            typeof option !== 'number'
+                              ? option.label
+                              : `${option}`;
+                          return (
+                            <SelectItem key={value} value={String(value)}>
+                              {label}
+                            </SelectItem>
+                          );
+                        })}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            )}
+            {paginationDisplayMode === 'pages' ? (
+              <>
+                {rangeLabel}
+                {/* Not PaginationPrevious/Next: they hardcode English text and
+                    lucide icons, which bypasses localization and icon overrides. */}
+                <Pagination {...restPaginationProps} className="mx-0 w-auto">
+                  <PaginationContent>
+                    {getPaginationItems({
+                      boundaryCount,
+                      count: numberOfPages,
+                      disabled,
+                      hideNextButton,
+                      hidePrevButton,
+                      page: pageIndex + 1,
+                      showFirstButton: showFirstPageButton,
+                      showLastButton: showLastPageButton,
+                      siblingCount,
+                    }).map((item, index) => {
+                      if (item.page === null) {
+                        return (
+                          <PaginationItem key={index}>
+                            <PaginationEllipsis />
+                          </PaginationItem>
+                        );
+                      }
+                      const { page } = item;
+                      const nav = navItems[item.type];
+                      return (
+                        // A Button, not PaginationLink: an href-less <a> is not
+                        // keyboard-operable.
+                        <PaginationItem key={index}>
+                          <Button
+                            aria-current={item.selected ? 'page' : undefined}
+                            aria-label={
+                              nav
+                                ? nav.label
+                                : `${item.selected ? '' : 'Go to '}page ${page}`
+                            }
+                            disabled={item.disabled}
+                            onClick={() => table.setPageIndex(page - 1)}
+                            size="icon-sm"
+                            type="button"
+                            variant={item.selected ? 'outline' : 'ghost'}
+                          >
+                            {nav
+                              ? createElement(nav.Icon, {
+                                  className: 'rtl:rotate-180',
+                                })
+                              : page.toLocaleString(localization.language)}
+                          </Button>
+                        </PaginationItem>
+                      );
+                    })}
+                  </PaginationContent>
+                </Pagination>
+              </>
+            ) : paginationDisplayMode === 'compact' ? (
+              <>
+                {rangeLabel}
+                <div>
+                  {showFirstPageButton && (
+                    <ST_Tooltip title={localization.goToFirstPage}>
+                      <span>
+                        <Button
+                          aria-label={localization.goToFirstPage}
+                          disabled={disableBack}
+                          onClick={() => table.firstPage()}
+                          size="icon-sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          <FirstPageIcon className="rtl:rotate-180" />
+                        </Button>
+                      </span>
+                    </ST_Tooltip>
+                  )}
+                  <ST_Tooltip title={localization.goToPreviousPage}>
+                    <span>
+                      <Button
+                        aria-label={localization.goToPreviousPage}
+                        disabled={disableBack}
+                        onClick={() => table.previousPage()}
+                        size="icon-sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <ChevronLeftIcon className="rtl:rotate-180" />
+                      </Button>
+                    </span>
+                  </ST_Tooltip>
+                  <ST_Tooltip title={localization.goToNextPage}>
+                    <span>
+                      <Button
+                        aria-label={localization.goToNextPage}
+                        disabled={disableNext}
+                        onClick={() => table.nextPage()}
+                        size="icon-sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <ChevronRightIcon className="rtl:rotate-180" />
+                      </Button>
+                    </span>
+                  </ST_Tooltip>
+                  {showLastPageButton && (
+                    <ST_Tooltip title={localization.goToLastPage}>
+                      <span>
+                        <Button
+                          aria-label={localization.goToLastPage}
+                          disabled={disableNext}
+                          onClick={() => table.lastPage()}
+                          size="icon-sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          <LastPageIcon className="rtl:rotate-180" />
+                        </Button>
+                      </span>
+                    </ST_Tooltip>
+                  )}
+                </div>
+              </>
+            ) : null}
+          </div>
+        );
+      }}
+    </table.Subscribe>
+  );
+};

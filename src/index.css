@@ -1,0 +1,532 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@plugin "@iconify/tailwind4";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Inter", sans-serif;
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Figma custom colors */
+  --color-neutral-white: var(--neutral-white);
+  --color-neutral-background: var(--neutral-background);
+  --color-neutral-disabled: var(--neutral-disabled);
+  --color-neutral-stroke: var(--neutral-stroke);
+  --color-neutral-sub-content: var(--neutral-sub-content);
+  --color-neutral-content: var(--neutral-content);
+  --color-neutral-text: var(--neutral-text);
+
+  --color-primary-light: var(--primary-light);
+  --color-primary-stroke: var(--primary-stroke);
+  --color-primary-mild: var(--primary-mild);
+  --color-primary-brand: var(--primary-brand);
+  --color-primary-hover: var(--primary-hover);
+
+  --color-error-bg: var(--error-bg);
+  --color-error-content: var(--error-content);
+  --color-error-header: var(--error-header);
+
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-content: var(--warning-content);
+  --color-warning-header: var(--warning-header);
+
+  --color-success-bg: var(--success-bg);
+  --color-success-content: var(--success-content);
+  --color-success-header: var(--success-header);
+
+  --color-prediction-bg: var(--prediction-bg);
+  --color-prediction-content: var(--prediction-content);
+  --color-prediction-header: var(--prediction-header);
+
+  --color-note: var(--note);
+  --color-ai-bg: var(--ai-bg);
+  --color-ai-stroke: var(--ai-stroke);
+}
+
+:root {
+  --panel-field: #f4f5f6;
+  /* Raw Figma color tokens (Figma node 11260:312) */
+  --neutral-white: #ffffff;
+  --neutral-background: #f9fafb;
+  --neutral-disabled: #dee2e5;
+  /* --neutral-stroke: #d2d6db; */
+  --neutral-stroke: #E0E0E0;
+  --neutral-sub-content: #979797;
+  --neutral-content: #646464;
+  --neutral-text: #000000;
+
+  /* --hover-bg: #F5F5F5; */
+  --hover-bg: #F8F8F8;
+  --hover-bg-soft: #EFEFEF;
+
+  /* --primary-light: #fff7f8;
+  --primary-stroke: #fda29b;
+  --primary-mild: #e28f98;
+  --primary-brand: #c52031;
+  --primary-hover: #A7180D; */
+
+  --primary-light: #eff6ff;
+  --primary-stroke: #bfdbfe;
+  --primary-mild: #60a5fa;
+  --primary-brand: #0563E6;
+  --primary-hover: #0051C3;
+
+  --error-bg: #fff5f6;
+  --error-content: #d92d20;
+  --error-header: #c52031;
+
+  --warning-bg: #fff8e5;
+  --warning-content: #d9a541;
+  --warning-header: #dc9203;
+
+  --success-bg: #ecfdf3;
+  --success-content: #039855;
+  --success-header: #027a48;
+
+  --prediction-bg: #e7f1ff;
+  --prediction-content: #3a84ec;
+  --prediction-header: #1361ce;
+
+  --note: #4f7d97;
+  --ai-bg: #4f7d97;
+  --ai-stroke: #4f7d97;
+
+  /* Standard Radix/Shadcn variables mapped to Figma color tokens */
+  --background: var(--neutral-white);
+  --foreground: var(--neutral-text);
+  --card: var(--neutral-white);
+  --card-foreground: var(--neutral-text);
+  --popover: var(--neutral-white);
+  --popover-foreground: var(--neutral-text);
+  --primary: var(--primary-brand);
+  --primary-foreground: var(--neutral-white);
+  --secondary: var(--neutral-background);
+  --secondary-foreground: var(--neutral-text);
+  /* --muted: var(--neutral-background); */
+  --muted: var(--neutral-background);
+  --muted-foreground: var(--neutral-sub-content);
+  --accent: var(--neutral-background);
+  --accent-foreground: var(--neutral-text);
+  --destructive: var(--error-content);
+  --border: var(--neutral-stroke);
+  --input: var(--neutral-stroke);
+  --ring: var(--primary-stroke);
+  --chart-1: var(--primary-brand);
+  --chart-2: var(--prediction-content);
+  --chart-3: var(--success-content);
+  --chart-4: var(--warning-content);
+  --chart-5: var(--note);
+  --radius: 0.500rem;
+
+
+  --sidebar: #fff;
+  --sidebar-foreground: #4D4D4D;
+  --sidebar-primary: var(--primary-brand);
+  --sidebar-primary-foreground: var(--neutral-white);
+  --sidebar-accent: #f2f2f2;
+  --sidebar-accent-foreground: #000;
+  --sidebar-border: var(--neutral-stroke);
+  --sidebar-ring: var(--primary-stroke);
+}
+
+/* Compact Figma-like controls for the email builder side panels. */
+.fg-panel { font-size: 12px; }
+.fg-panel input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+.fg-panel textarea,
+.fg-panel button[role="combobox"] {
+  border-color: transparent;
+  border-radius: 5px;
+  background-color: var(--panel-field);
+  box-shadow: none;
+  font-size: 12px;
+}
+.fg-panel input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+.fg-panel button[role="combobox"] { height: 28px; }
+.fg-panel input:hover, .fg-panel textarea:hover, .fg-panel button[role="combobox"]:hover { border-color: var(--border); }
+.fg-panel input:focus-visible, .fg-panel textarea:focus-visible, .fg-panel button[role="combobox"]:focus-visible { border-color: var(--primary); box-shadow: none; }
+.fg-panel input.fg-title { background: transparent; font-size: 13px; font-weight: 600; }
+.fg-panel [role="tablist"] { height: 28px; gap: 2px; padding: 0; background: transparent; }
+.fg-panel [role="tab"] { height: 24px; padding: 0 8px; border-radius: 5px; box-shadow: none; font-size: 11px; font-weight: 500; color: var(--muted-foreground); }
+.fg-panel [role="tab"][data-state="active"] { background: var(--panel-field); color: var(--foreground); font-weight: 600; }
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  /* Figma custom tokens — flipped for MailFlow's scoped dark mode.
+     The shared DataTable and its toolbar rely on these, so they must
+     be redefined here or tables stay light-on-dark. */
+  --neutral-white: oklch(0.205 0 0);
+  --neutral-background: oklch(0.269 0 0);
+  --neutral-disabled: oklch(0.3 0 0);
+  --neutral-stroke: oklch(1 0 0 / 12%);
+  --neutral-sub-content: oklch(0.6 0 0);
+  --neutral-content: oklch(0.71 0 0);
+  --neutral-text: oklch(0.985 0 0);
+  --hover-bg: oklch(0.24 0 0);
+  --hover-bg-soft: oklch(0.27 0 0);
+  --primary-light: oklch(0.33 0.05 264);
+  --primary-stroke: oklch(0.45 0.08 264);
+  --primary-mild: oklch(0.6 0.1 264);
+  --primary-hover: oklch(0.55 0.18 264);
+  --error-bg: oklch(0.28 0.05 25);
+  --error-content: oklch(0.72 0.15 25);
+  --error-header: oklch(0.74 0.15 25);
+  --warning-bg: oklch(0.28 0.05 80);
+  --warning-content: oklch(0.78 0.12 80);
+  --warning-header: oklch(0.8 0.12 80);
+  --success-bg: oklch(0.28 0.05 150);
+  --success-content: oklch(0.76 0.12 150);
+  --success-header: oklch(0.79 0.12 150);
+  --prediction-bg: oklch(0.28 0.05 250);
+  --prediction-content: oklch(0.76 0.1 250);
+  --prediction-header: oklch(0.79 0.1 250);
+  --note: oklch(0.65 0.08 230);
+  --ai-bg: oklch(0.3 0.08 230);
+  --ai-stroke: oklch(0.5 0.1 230);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  html {
+    @apply font-sans;
+  }
+
+  /* Responsive Typography System (from Figma 9905:814) */
+  h1,
+  .text-h1 {
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 600;
+  }
+
+  h2,
+  .text-h2 {
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 600;
+  }
+
+  h3,
+  .text-h3 {
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+  }
+
+  h4,
+  .text-h4 {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+
+  p,
+  .text-paragraph {
+    font-size: 12px;
+    line-height: 20px;
+    font-weight: 400;
+  }
+
+  .underline,
+  .text-underline {
+    font-size: 12px;
+    line-height: 20px;
+    font-weight: 400;
+    text-decoration: underline;
+  }
+
+  .text-info {
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 400;
+  }
+
+  /* Base Desktop (1366px - 1600px) */
+  @media (min-width: 1366px) {
+
+    h1,
+    .text-h1 {
+      font-size: 32px;
+      line-height: 46px;
+    }
+
+    h2,
+    .text-h2 {
+      font-size: 28px;
+      line-height: 38px;
+    }
+
+    h3,
+    .text-h3 {
+      font-size: 24px;
+      line-height: 32px;
+    }
+
+    h4,
+    .text-h4 {
+      font-size: 20px;
+      line-height: 28px;
+    }
+
+    h5,
+    .text-h5 {
+      font-size: 16px;
+      line-height: 24px;
+      font-weight: 600;
+    }
+
+    h6,
+    .text-h6 {
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 600;
+    }
+
+    p,
+    .text-paragraph {
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    .underline,
+    .text-underline {
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    .text-info {
+      font-size: 12px;
+      line-height: 18px;
+    }
+  }
+
+  /* Large Desktop (1600px - 1920px) */
+  @media (min-width: 1600px) {
+
+    h1,
+    .text-h1 {
+      font-size: 32px;
+      line-height: 46px;
+    }
+
+    h2,
+    .text-h2 {
+      font-size: 28px;
+      line-height: 38px;
+    }
+
+    h3,
+    .text-h3 {
+      font-size: 24px;
+      line-height: 32px;
+    }
+
+    h4,
+    .text-h4 {
+      font-size: 20px;
+      line-height: 28px;
+    }
+
+    h5,
+    .text-h5 {
+      font-size: 16px;
+      line-height: 24px;
+    }
+
+    h6,
+    .text-h6 {
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    p,
+    .text-paragraph {
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    .underline,
+    .text-underline {
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    .text-info {
+      font-size: 12px;
+      line-height: 18px;
+    }
+  }
+
+  /* Ultra-Wide Desktop (1920px Above) */
+  @media (min-width: 1920px) {
+
+    h1,
+    .text-h1 {
+      font-size: 38px;
+      line-height: 46px;
+    }
+
+    h2,
+    .text-h2 {
+      font-size: 30px;
+      line-height: 38px;
+    }
+
+    h3,
+    .text-h3 {
+      font-size: 24px;
+      line-height: 32px;
+    }
+
+    h4,
+    .text-h4 {
+      font-size: 20px;
+      line-height: 28px;
+    }
+
+    h5,
+    .text-h5 {
+      font-size: 16px;
+      line-height: 24px;
+    }
+
+    h6,
+    .text-h6 {
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    p,
+    .text-paragraph {
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    .underline,
+    .text-underline {
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    .text-info {
+      font-size: 12px;
+      line-height: 18px;
+    }
+  }
+
+  /* Custom Scrollbar Styles */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+    border-radius: 4px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  .scrollbar-thin:hover::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground) / 0.2);
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.4);
+  }
+
+  .scrollbar-track-transparent::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scrollbar-thumb-border::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+  }
+
+}

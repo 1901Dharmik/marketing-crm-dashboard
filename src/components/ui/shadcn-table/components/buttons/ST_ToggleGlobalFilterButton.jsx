@@ -1,0 +1,48 @@
+import { Button } from '@/components/ui/button';
+import { ST_Tooltip } from '@/components/ui/shadcn-table/components/buttons/ST_Tooltip';
+import { useSTContext } from '@/components/ui/shadcn-table/context/ST_TableContext';
+
+export const ST_ToggleGlobalFilterButton = ({
+  ...rest
+}) => {
+  const table = useSTContext();
+  const {
+    options: {
+      icons: { SearchIcon, SearchOffIcon },
+      localization,
+    },
+    setGlobalFilter,
+    setShowGlobalFilter,
+  } = table;
+
+  // Closed, a click opens the field, which focuses itself; open, one click
+  // clears the search and closes the field.
+  const handleToggleSearch = () => {
+    if (table.atoms.showGlobalFilter.get()) {
+      setGlobalFilter(undefined);
+      setShowGlobalFilter(false);
+    } else {
+      setShowGlobalFilter(true);
+    }
+  };
+
+  return (
+    <table.Subscribe selector={(state) => state.showGlobalFilter}>
+      {(showGlobalFilter) => (
+        <ST_Tooltip title={rest?.title ?? localization.showHideSearch}>
+          <Button
+            aria-label={rest?.title ?? localization.showHideSearch}
+            onClick={handleToggleSearch}
+            size="icon"
+            type="button"
+            variant="ghost"
+            {...rest}
+            title={undefined}
+          >
+            {showGlobalFilter ? <SearchOffIcon /> : <SearchIcon />}
+          </Button>
+        </ST_Tooltip>
+      )}
+    </table.Subscribe>
+  );
+};

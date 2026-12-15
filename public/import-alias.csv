@@ -1,0 +1,6 @@
+Full Name,Mobile,E-mail,City,Pincode,Age
+Alias One,9811000001,alias1@example.com,Pune,411001,30
+Alias Two,+919811000002,alias2@example.com,Surat,395007,28
+Alias Two Again,9811000002,alias2b@example.com,Surat,395007,28
+Alias No Contact,,,Surat,,40
+Alias Bad Email,9811000003,not-an-email,Surat,,40

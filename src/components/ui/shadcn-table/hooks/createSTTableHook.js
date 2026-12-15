@@ -1,0 +1,42 @@
+import {
+  constructAggregationFn,
+  createTableHook,
+  tableFeatures,
+} from '@tanstack/react-table';
+import { tableContext } from '@/components/ui/shadcn-table/context/ST_TableContext';
+import { stFeatures } from '@/components/ui/shadcn-table/features/stFeatures';
+import { ST_AggregationFns } from '@/components/ui/shadcn-table/shared/fns/aggregationFns';
+import { ST_FilterFns } from '@/components/ui/shadcn-table/shared/fns/filterFns';
+import { ST_SortFns } from '@/components/ui/shadcn-table/shared/fns/sortFns';
+
+/**
+ * Builds the table hook for one mounted table. The `filterFns`, `sortFns` and
+ * `aggregationFns` registries are read off `features` once, at construction,
+ * so the call's own registries are merged over the built-ins here; a plain
+ * callable in `aggregationFns` becomes the `aggregate` step of a definition.
+ */
+export const createSTTableHook = (
+  {
+    aggregationFns = {},
+    filterFns,
+    sortFns
+  }
+) => {
+  const features = tableFeatures({
+    ...stFeatures,
+    filterFns: { ...ST_FilterFns, ...filterFns },
+    sortFns: { ...ST_SortFns, ...sortFns },
+    aggregationFns: {
+      ...ST_AggregationFns,
+      ...Object.fromEntries(
+        Object.entries(aggregationFns).map(([name, aggregationFn]) => [
+          name,
+          typeof aggregationFn === 'function'
+            ? constructAggregationFn({ aggregate: aggregationFn })
+            : aggregationFn,
+        ]),
+      ),
+    },
+  });
+  return createTableHook({ features, tableContext });
+};

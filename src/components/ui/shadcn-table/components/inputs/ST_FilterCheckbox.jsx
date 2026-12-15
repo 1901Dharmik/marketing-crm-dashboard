@@ -1,0 +1,115 @@
+import { cva } from 'class-variance-authority';
+import { cn } from '@/lib/utils';
+import { ST_Checkbox } from '@/components/ui/shadcn-table/components/inputs/ST_Checkbox';
+import { Label } from '@/components/ui/label';
+import { parseFromValuesOrFunc } from '@/components/ui/shadcn-table/shared/utils/utils';
+import { ST_Tooltip } from '@/components/ui/shadcn-table/components/buttons/ST_Tooltip';
+
+const filterCheckboxVariants = cva('', {
+  variants: {
+    color: {
+      // Radix marks the mixed state with data-state.
+      default:
+        'data-[state=indeterminate]:border-muted-foreground data-[state=indeterminate]:bg-muted-foreground dark:data-[state=indeterminate]:bg-muted-foreground data-indeterminate:border-muted-foreground data-indeterminate:bg-muted-foreground dark:data-indeterminate:bg-muted-foreground',
+      primary: '',
+    },
+    density: {
+      comfortable: 'size-5',
+      compact: 'size-4',
+      spacious: 'size-5',
+    },
+  },
+  defaultVariants: {
+    color: 'primary',
+    density: 'comfortable',
+  },
+});
+
+export const ST_FilterCheckbox = (
+  {
+    column,
+    ...rest
+  }
+) => {
+  const table = column.table;
+  const {
+    options: { localization },
+  } = table;
+  const { columnDef } = column;
+  const {
+    stFilterCheckboxProps
+  } = table.options;
+  const {
+    stFilterCheckboxProps: columnFilterCheckboxProps
+  } = columnDef;
+
+  const checkboxProps = {
+    ...parseFromValuesOrFunc(stFilterCheckboxProps, {
+      column,
+      table,
+    }),
+    ...parseFromValuesOrFunc(columnFilterCheckboxProps, {
+      column,
+      table,
+    }),
+    ...rest,
+  };
+
+  const filterLabel = localization.filterByColumn?.replace(
+    '{column}',
+    columnDef.header,
+  );
+
+  return (
+    <table.Subscribe
+      selector={(state) => ({
+        density: state.density,
+        filterValue: column.getFilterValue(),
+      })}
+    >
+      {({ density }) => (
+        <ST_Tooltip title={checkboxProps?.title ?? filterLabel}>
+          <Label
+            className="flex h-8 items-center gap-2 text-sm font-normal text-muted-foreground"
+            title={undefined}
+          >
+            <ST_Checkbox
+              indeterminateIcon={table.options.icons.IndeterminateIcon}
+              checked={
+                column.getFilterValue() === undefined
+                  ? 'indeterminate'
+                  : column.getFilterValue() === 'true'
+              }
+              {...checkboxProps}
+              onCheckedChange={(checked) => {
+                column.setFilterValue(
+                  column.getFilterValue() === undefined
+                    ? 'true'
+                    : column.getFilterValue() === 'true'
+                      ? 'false'
+                      : undefined,
+                );
+                checkboxProps?.onCheckedChange?.(checked);
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                checkboxProps?.onClick?.(e);
+              }}
+              className={cn(
+                filterCheckboxVariants({
+                  color:
+                    column.getFilterValue() === undefined
+                      ? 'default'
+                      : 'primary',
+                  density,
+                }),
+                checkboxProps?.className,
+              )}
+            />
+            {checkboxProps.title ?? filterLabel}
+          </Label>
+        </ST_Tooltip>
+      )}
+    </table.Subscribe>
+  );
+};
