@@ -1,8 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { queryClient } from '@/config/queryClient'
-import api, { setToken } from '@/utils/token'
+import api, { BASE_URL, setToken } from '@/utils/token'
 
 const AuthContext = createContext(null)
+
+const PREVIEW_USER = {
+  id: 'preview-user',
+  name: 'Workspace Admin',
+  email: 'admin@sajivan.in',
+  roles: [{ name: 'Admin' }],
+  permissions: [],
+}
 
 function normalizeUser(data) {
   const user = data?.user ?? data
@@ -17,9 +25,17 @@ function normalizeUser(data) {
 }
 
 export function AuthProvider({ children }) {
-  const [session, setSession] = useState({ user: null, status: 'checking' })
+  const [session, setSession] = useState(() =>
+    BASE_URL
+      ? { user: null, status: 'checking' }
+      : { user: PREVIEW_USER, status: 'authenticated' }
+  )
 
   const fetchProfile = useCallback(async () => {
+    if (!BASE_URL) {
+      setSession({ user: PREVIEW_USER, status: 'authenticated' })
+      return PREVIEW_USER
+    }
     try {
       const { data } = await api.get('/auth/me')
       const user = normalizeUser(data)

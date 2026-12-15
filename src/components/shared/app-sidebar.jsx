@@ -93,13 +93,8 @@ const data = {
           icon: <span className="icon-[solar--letter-bold-duotone] text-lg"></span>,
         },
         {
-          title: "SMS",
-          url: "/marketing/campaigns/sms",
-          icon: <span className="icon-[solar--chat-round-line-bold-duotone] text-lg"></span>,
-        },
-        {
           title: "RCS",
-          url: "/marketing/campaigns/rcs",
+          url: "/rcs-campaign",
           icon: <span className="icon-[solar--chat-round-bold-duotone] text-lg"></span>,
         },
         {
@@ -184,13 +179,8 @@ const data = {
           icon: <span className="icon-[solar--letter-bold-duotone] text-lg"></span>,
         },
         {
-          title: "SMS",
-          url: "/marketing/templates/sms",
-          icon: <span className="icon-[solar--chat-round-line-bold-duotone] text-lg"></span>,
-        },
-        {
           title: "RCS",
-          url: "/marketing/templates/rcs",
+          url: "/rcs-campaign/templates",
           icon: <span className="icon-[solar--chat-round-bold-duotone] text-lg"></span>,
         },
         {
@@ -320,15 +310,15 @@ const data = {
       icon: <span className="icon-[solar--chart-2-bold-duotone] text-xl"></span>,
     },
   ],
-  smsMarketing: [
+  rcsMarketing: [
     {
-      name: "SMS Campaign",
-      url: "/sms-campaigns",
-      icon: <span className="icon-[solar--chat-round-dots-bold-duotone] text-xl"></span>,
+      name: "RCS Campaign",
+      url: "/rcs-campaign",
+      icon: <span className="icon-[solar--chat-round-bold-duotone] text-xl text-primary"></span>,
     },
     {
       name: "Campaign Performance",
-      url: "/sms-campaign-performance",
+      url: "/rcs-campaign/performance",
       icon: <span className="icon-[solar--chart-2-bold-duotone] text-xl"></span>,
     },
   ],
@@ -409,7 +399,7 @@ export function AppSidebar(props) {
         <NavProjects projects={data.whatsapp} label="Whatsapp" addLink="/whatsapp-campaign/templates" />
         <NavProjects projects={data.management} label="Management" />
         <NavProjects projects={data.emailMarketing} label="Email Marketing" addLink="/email-campaigns/add" />
-        <NavProjects projects={data.smsMarketing} label="SMS Marketing" addLink="/sms-campaigns/add" />
+        <NavProjects projects={data.rcsMarketing} label="RCS Marketing" addLink="/rcs-campaign/templates" />
         <NavProjects
           projects={data.advertisements}
           label="Advertisements"

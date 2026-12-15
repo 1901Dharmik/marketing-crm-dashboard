@@ -1,9 +1,5 @@
+import ReactEmailBuilderPage from "../builder/ReactEmailBuilderPage"
 
-
-export default function Createtemplate() {
-  return (
-    <div>
-      <h2>Create Template</h2>
-    </div>
-  );
+export default function CreateTemplate() {
+  return <ReactEmailBuilderPage />
 }

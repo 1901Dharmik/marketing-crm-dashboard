@@ -42,6 +42,16 @@ import ManagementCalendar from "@/pages/management/calendar/Calendar"
 import WhatsappPage from "@/pages/management/conversations/WhatsappPage"
 import TemplateList from "@/pages/Marketing/Campaigns/email/Templates/TemplateList"
 import CreateEmailTemplate from "@/pages/Marketing/Campaigns/email/Templates/CreateTemplate"
+import RcsCampaignDashboard from "@/pages/Marketing/Campaigns/rcs/dashboard/RcsCampaignDashboard"
+import CreateRcsTemplate from "@/pages/Marketing/Campaigns/rcs/templates/CreateRcsTemplate"
+import RcsOneTimeCampaigns from "@/pages/Marketing/Campaigns/rcs/one-time/RcsOneTimeCampaigns"
+import RcsOneTimeCampaignTemplates from "@/pages/Marketing/Campaigns/rcs/one-time/RcsOneTimeCampaignTemplates"
+import CreateRcsOneTimeCampaign from "@/pages/Marketing/Campaigns/rcs/one-time/CreateRcsOneTimeCampaign"
+import RcsAutomatedCampaigns from "@/pages/Marketing/Campaigns/rcs/automated/RcsAutomatedCampaigns"
+import RcsBirthdayCampaigns from "@/pages/Marketing/Campaigns/rcs/automated/RcsBirthdayCampaigns"
+import CreateRcsAutomatedCampaign from "@/pages/Marketing/Campaigns/rcs/automated/CreateRcsAutomatedCampaign"
+import RcsCampaignPerformance from "@/pages/Marketing/overview/rcs/RcsCampaignPerformance"
+import RcsCampaignDetailsPage from "@/pages/Marketing/overview/rcs/RcsCampaignDetailsPage"
 
 const AppRoutes = createBrowserRouter([
   { path: "/accept-invitation", element: <AcceptInvitePage />, errorElement: <ErrorBoundary /> },
@@ -63,11 +73,24 @@ const AppRoutes = createBrowserRouter([
     children: [
       { path: "/whatsapp-campaign/templates/create", element: <CreateTemplate /> },
       { path: "/marketing/templates/email/create", element: <CreateEmailTemplate /> },
+      { path: "/marketing/templates/email/new/edit", element: <CreateEmailTemplate /> },
+      { path: "/marketing/templates/email/:templateId/edit", element: <CreateEmailTemplate /> },
+      {
+        path: "/email-campaigns/add",
+        element: <Navigate to="/marketing/templates/email/create" replace />,
+      },
       { path: "/whatsapp-campaign/one-time/create", element: <CreateOneTimeCampaign /> },
       { path: "/whatsapp-campaign/automated/create", element: <CreateAutomatedCampaign /> },
       {
         path: "/whatsapp-campaign/create",
         element: <Navigate to="/whatsapp-campaign/one-time/templates" replace />,
+      },
+      { path: "/rcs-campaign/templates/create", element: <CreateRcsTemplate /> },
+      { path: "/rcs-campaign/one-time/create", element: <CreateRcsOneTimeCampaign /> },
+      { path: "/rcs-campaign/automated/create", element: <CreateRcsAutomatedCampaign /> },
+      {
+        path: "/rcs-campaign/create",
+        element: <Navigate to="/rcs-campaign/one-time/templates" replace />,
       },
       {
         path: "/",
@@ -133,6 +156,14 @@ const AppRoutes = createBrowserRouter([
                 path: "campaigns/whatsapp/campaigns",
                 element: <Navigate to="/whatsapp-campaign/campaigns" replace />,
               },
+              {
+                path: "campaigns/rcs",
+                element: <Navigate to="/rcs-campaign" replace />,
+              },
+              {
+                path: "templates/rcs",
+                element: <Navigate to="/rcs-campaign/templates" replace />,
+              },
             ],
           },
           { path: "marketing/templates/email", element: <TemplateList /> },
@@ -153,6 +184,25 @@ const AppRoutes = createBrowserRouter([
               { path: "one-time", element: <OneTimeCampaigns /> },
               { path: "one-time/templates", element: <OneTimeCampaignTemplates /> },
             ],
+          },
+          {
+            path: "rcs-campaign",
+            children: [
+              { index: true, element: <RcsCampaignDashboard /> },
+              { path: "dashboard", element: <RcsCampaignDashboard /> },
+              { path: "campaigns", element: <RcsCampaignDashboard /> },
+              { path: "templates", element: <RcsCampaignDashboard initialTab="templates" /> },
+              { path: "performance", element: <RcsCampaignPerformance /> },
+              { path: "details", element: <RcsCampaignDetailsPage /> },
+              { path: "automated", element: <RcsAutomatedCampaigns /> },
+              { path: "automated/birthday", element: <RcsBirthdayCampaigns /> },
+              { path: "one-time", element: <RcsOneTimeCampaigns /> },
+              { path: "one-time/templates", element: <RcsOneTimeCampaignTemplates /> },
+            ],
+          },
+          {
+            path: "rcs-campaigns",
+            element: <Navigate to="/rcs-campaign" replace />,
           },
           { path: "conversations", element: <WhatsappPage /> },
           {

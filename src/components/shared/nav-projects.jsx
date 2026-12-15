@@ -33,16 +33,36 @@ export function NavProjects({ projects, label = "Projects", addLink, actions }) 
         </SidebarGroupAction>
       ) : null}
       <SidebarMenu className="border-b py-1 px-2">
-        {projects?.map((item) => (
-          <SidebarMenuItem className="py-0.5" key={item.name}>
-            <SidebarMenuButton asChild tooltip={item.name} isActive={location.pathname === item.url}>
-              <Link to={item.url}>
-                {item.icon}
-                <span className="text-xs group-data-[collapsible=icon]:hidden">{item.name}</span>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        ))}
+        {projects?.map((item) => {
+          const pathname = location.pathname
+          const isExact = pathname === item.url
+          const hasMoreSpecificSibling = projects.some(
+            (other) =>
+              other.url !== item.url &&
+              other.url.startsWith(`${item.url}/`) &&
+              (pathname === other.url || pathname.startsWith(`${other.url}/`))
+          )
+          const isDetailsForPerformance =
+            item.url.endsWith("/performance") &&
+            pathname === item.url.replace("/performance", "/details")
+          const isNested =
+            item.url !== "/" &&
+            pathname.startsWith(`${item.url}/`) &&
+            !hasMoreSpecificSibling &&
+            !pathname.endsWith("/details")
+          const active = isExact || isDetailsForPerformance || isNested
+
+          return (
+            <SidebarMenuItem className="py-0.5" key={item.name}>
+              <SidebarMenuButton asChild tooltip={item.name} isActive={active}>
+                <Link to={item.url}>
+                  {item.icon}
+                  <span className="text-xs group-data-[collapsible=icon]:hidden">{item.name}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )
+        })}
       </SidebarMenu>
     </SidebarGroup>
   )

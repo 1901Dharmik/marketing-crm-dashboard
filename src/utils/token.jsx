@@ -1,8 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- util module, not a component file */
 import axios from 'axios'
 
-export const BASE_URL = import.meta.env.VITE_API_URL
-if (!BASE_URL) throw new Error('VITE_API_URL is not set.')
+export const BASE_URL = import.meta.env.VITE_API_URL || ''
 
 const api = axios.create({
   baseURL: BASE_URL,
