@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { Fragment, useMemo, useState } from "react"
+import { ArrowDown, Play } from "lucide-react"
 import {
   Bar,
   BarChart,
@@ -8,19 +9,28 @@ import {
   Line,
   LineChart,
   ResponsiveContainer,
-  Tooltip,
+  Tooltip as RechartsTooltip,
   XAxis,
   YAxis,
 } from "recharts"
 import KPICard from "@/components/custom/KPICard"
+import CustomTooltip from "@/components/custom/CustomTooltip"
 import { SegmentedControl } from "@/components/custom/SegmentedControl"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import {
   RCS_FUNNEL_DATA,
   RCS_PERFORMANCE_KPIS,
   RCS_TIMELINE_DATA,
   RCS_TOP_CAMPAIGNS,
 } from "../../../Campaigns/rcs/shared/rcsData"
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+const HOURS = Array.from({ length: 24 }, (_, h) => h)
 
 const TIMELINE_OPTIONS = [
   { label: "All", value: "all" },
@@ -29,40 +39,87 @@ const TIMELINE_OPTIONS = [
   { label: "Clicked", value: "Clicked" },
 ]
 
-const TOP_METRIC_OPTIONS = [
-  { label: "Read Rate (%)", value: "readRate" },
-  { label: "Action Clicks", value: "clickCount" },
+const TOP_CAMPAIGN_OPTIONS = [
+  { label: "Read Rate", value: "readRate" },
+  { label: "Click Count", value: "clickCount" },
 ]
 
-const ENGAGEMENT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-const ENGAGEMENT_SLOTS = ["9 AM", "12 PM", "3 PM", "6 PM", "9 PM"]
-const ENGAGEMENT_MATRIX = [
-  [42, 65, 58, 72, 61],
-  [48, 70, 60, 79, 64],
-  [52, 74, 62, 83, 68],
-  [56, 78, 66, 86, 74],
-  [64, 84, 72, 92, 82],
-  [70, 88, 78, 95, 86],
-  [66, 82, 74, 89, 78],
+const HEATMAP_OPTIONS = [
+  { label: "Overall", value: "overall" },
+  { label: "Read", value: "read" },
+  { label: "Clicked", value: "clicked" },
 ]
 
-const getHeatCellClass = (val) => {
-  if (val >= 85) return "bg-primary text-primary-foreground"
-  if (val >= 72) return "bg-primary/75 text-white"
-  if (val >= 60) return "bg-primary/40 text-foreground"
-  return "bg-primary-light text-foreground"
+function buildEngagementHeatmap(mode) {
+  const modeOffset = mode === "read" ? 8 : mode === "clicked" ? -6 : 0
+  return DAYS.map((day, dayIdx) => {
+    const isWeekend = dayIdx === 0 || dayIdx === 5 || dayIdx === 6
+    const cells = HOURS.map((hour) => {
+      const lunchPeak = hour >= 11 && hour <= 14 ? 32 : 0
+      const eveningPeak = hour >= 18 && hour <= 21 ? 46 : 0
+      const morningWarm = hour >= 9 && hour <= 10 ? 18 : 0
+      const lateNight = hour < 7 || hour > 22 ? -24 : 0
+      const weekendBoost = isWeekend && hour >= 12 && hour <= 21 ? 16 : 0
+      const wave = ((dayIdx * 7 + hour * 11) % 15) - 4
+      const raw = 34 + lunchPeak + eveningPeak + morningWarm + lateNight + weekendBoost + wave + modeOffset
+      const score = Math.max(4, Math.min(98, Math.round(raw)))
+      return { day, hour, score }
+    })
+    return { day, cells }
+  })
+}
+
+function getHeatmapCellColor(score) {
+  if (score >= 82) return "bg-[#0563E6]"
+  if (score >= 66) return "bg-[#3A84EC]"
+  if (score >= 48) return "bg-[#7BB1F7]"
+  if (score >= 28) return "bg-[#C7DFFE]"
+  return "bg-[#EEF4FF]"
+}
+
+function formatHourRange(hour) {
+  const formatSingle = (h) => {
+    const normalized = h % 24
+    const suffix = normalized >= 12 ? "PM" : "AM"
+    const hr12 = normalized % 12 === 0 ? 12 : normalized % 12
+    return `${hr12} ${suffix}`
+  }
+  return `${formatSingle(hour)} – ${formatSingle(hour + 1)}`
 }
 
 export default function RcsOverview() {
-  const [timelineMetric, setTimelineMetric] = useState("all")
+  const [timelineFilter, setTimelineFilter] = useState("all")
   const [topMetric, setTopMetric] = useState("readRate")
+  const [heatmapMode, setHeatmapMode] = useState("overall")
 
-  const maxFunnel = RCS_FUNNEL_DATA[0]?.value || 1
+  const funnelStages = useMemo(() => {
+    const base = RCS_FUNNEL_DATA[0]?.value || 1
+    return RCS_FUNNEL_DATA.map((stage, idx) => {
+      const prev = idx > 0 ? RCS_FUNNEL_DATA[idx - 1].value : null
+      const dropOffPct =
+        prev && prev > 0 ? (((prev - stage.value) / prev) * 100).toFixed(1) : null
+      const shareOfSent = ((stage.value / base) * 100).toFixed(1)
+      return {
+        ...stage,
+        dropOffPct,
+        shareOfSent,
+      }
+    })
+  }, [])
+
+  const topCampaignsSorted = useMemo(() => {
+    return [...RCS_TOP_CAMPAIGNS].sort((a, b) => b[topMetric] - a[topMetric])
+  }, [topMetric])
+
+  const heatmapRows = useMemo(
+    () => buildEngagementHeatmap(heatmapMode),
+    [heatmapMode]
+  )
 
   return (
-    <div className="space-y-4">
-      {/* 5 KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+    <div className="space-y-7 pb-6">
+      {/* Row 1: 5 Shared KPI Cards matching WhatsApp Overview */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-5">
         {RCS_PERFORMANCE_KPIS.map((kpi) => (
           <KPICard
             key={kpi.title}
@@ -75,226 +132,317 @@ export default function RcsOverview() {
         ))}
       </div>
 
-      {/* Funnel + Performance Over Time */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* RCS Conversion Funnel */}
-        <Card className="lg:col-span-5">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold text-foreground">
-              RCS Conversion Funnel
-            </CardTitle>
-            <p className="text-xs text-neutral-content">
-              End-to-end delivery, rich card read rate, and suggested action taps
-            </p>
-          </CardHeader>
-          <CardContent className="space-y-3.5 pt-2">
-            {RCS_FUNNEL_DATA.map((stage, idx) => {
-              const pctOfTop = Math.round((stage.value / maxFunnel) * 100)
-              const prev = idx > 0 ? RCS_FUNNEL_DATA[idx - 1].value : null
-              const stepConversion = prev ? ((stage.value / prev) * 100).toFixed(1) : "100.0"
+      {/* Row 2: Conversion Funnel (Full-Width, WhatsApp Pattern) */}
+      <section>
+        <h2 className="mb-3 text-lg font-semibold text-[#212121]">
+          Conversion Funnel
+        </h2>
+        <div className="rounded-lg border border-[#D2D6DB] bg-white p-5">
+          {/* Funnel Stage Header Strip with Dashed Connectors & Red Drop-off Pills */}
+          <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+            {funnelStages.map((stage, idx) => (
+              <div key={stage.name} className="relative flex items-center">
+                <div className="flex-1 rounded-lg border border-[#EAECF0] bg-[#FCFCFD] px-3.5 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="size-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: stage.color }}
+                    />
+                    <span className="text-xs font-medium text-[#646464]">
+                      {stage.name}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="text-xl font-semibold tabular-nums text-[#212121]">
+                      {stage.value.toLocaleString("en-IN")}
+                    </span>
+                    <span className="text-xs tabular-nums text-[#646464]">
+                      ({stage.shareOfSent}%)
+                    </span>
+                  </div>
+                </div>
 
-              return (
-                <div key={stage.name} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-foreground">{stage.name}</span>
-                    <div className="flex items-center gap-2 tabular-nums">
-                      <span className="font-semibold text-foreground">
-                        {stage.value.toLocaleString("en-IN")}
-                      </span>
-                      <span className="text-neutral-content">({stepConversion}%)</span>
+                {idx < funnelStages.length - 1 && (
+                  <div className="hidden md:flex flex-col items-center justify-center px-1.5 shrink-0">
+                    <span className="mb-1 inline-flex items-center gap-0.5 rounded-full bg-[#FEF3F2] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#D92D20]">
+                      <ArrowDown className="size-2.5" />
+                      {funnelStages[idx + 1].dropOffPct}%
+                    </span>
+                    <div className="flex items-center">
+                      <span className="w-4 border-t border-dashed border-[#9DA4AE]" />
+                      <Play className="size-2.5 fill-[#9DA4AE] text-[#9DA4AE]" />
                     </div>
                   </div>
-                  <div className="h-3 w-full overflow-hidden rounded-full bg-neutral-background">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${pctOfTop}%`,
-                        backgroundColor: stage.color,
-                      }}
-                    />
-                  </div>
-                </div>
-              )
-            })}
-          </CardContent>
-        </Card>
+                )}
+              </div>
+            ))}
+          </div>
 
-        {/* Performance Over Time */}
-        <Card className="lg:col-span-7">
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
-            <div>
-              <CardTitle className="text-sm font-semibold text-foreground">
-                Performance Over Time
-              </CardTitle>
-              <p className="text-xs text-neutral-content">
-                Daily RCS sends, reads, and action button clicks
-              </p>
-            </div>
-            <SegmentedControl
-              options={TIMELINE_OPTIONS}
-              value={timelineMetric}
-              onChange={setTimelineMetric}
-            />
-          </CardHeader>
-          <CardContent className="pt-2">
-            <div className="h-[260px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart
-                  data={RCS_TIMELINE_DATA}
-                  margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+          {/* Vertical Funnel BarChart */}
+          <div className="h-[220px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={funnelStages}
+                margin={{ top: 8, right: 16, left: 0, bottom: 4 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke="#EAECF0"
+                />
+                <XAxis
+                  dataKey="name"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12, fill: "#475467" }}
+                />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12, fill: "#667085" }}
+                  tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)}
+                />
+                <RechartsTooltip
+                  content={<CustomTooltip />}
+                  cursor={{ fill: "#F9FAFB" }}
+                />
+                <Bar
+                  dataKey="value"
+                  name="Messages"
+                  barSize={64}
+                  radius={[6, 6, 0, 0]}
+                  animationDuration={300}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#646464" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "#646464" }} />
-                  <Tooltip
-                    contentStyle={{
-                      borderRadius: "10px",
-                      border: "1px solid #D2D6DB",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: "12px" }} />
-                  {(timelineMetric === "all" || timelineMetric === "Sent") && (
-                    <Line
-                      type="monotone"
-                      dataKey="Sent"
-                      stroke="#0563E6"
-                      strokeWidth={2.5}
-                      dot={{ r: 3 }}
-                    />
-                  )}
-                  {(timelineMetric === "all" || timelineMetric === "Read") && (
-                    <Line
-                      type="monotone"
-                      dataKey="Read"
-                      stroke="#039855"
-                      strokeWidth={2.5}
-                      dot={{ r: 3 }}
-                    />
-                  )}
-                  {(timelineMetric === "all" || timelineMetric === "Clicked") && (
-                    <Line
-                      type="monotone"
-                      dataKey="Clicked"
-                      stroke="#D9A541"
-                      strokeWidth={2.5}
-                      dot={{ r: 3 }}
-                    />
-                  )}
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+                  {funnelStages.map((entry) => (
+                    <Cell key={entry.name} fill={entry.color} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </section>
 
-      {/* Top RCS Campaigns + Best Time to Engage */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
-            <div>
-              <CardTitle className="text-sm font-semibold text-foreground">
-                Top RCS Campaigns
-              </CardTitle>
-              <p className="text-xs text-neutral-content">
-                Highest-performing verified rich cards &amp; carousels
-              </p>
-            </div>
-            <SegmentedControl
-              options={TOP_METRIC_OPTIONS}
-              value={topMetric}
-              onChange={setTopMetric}
-            />
-          </CardHeader>
-          <CardContent className="pt-2">
-            <div className="h-[260px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={RCS_TOP_CAMPAIGNS}
-                  layout="vertical"
-                  margin={{ top: 4, right: 24, left: 16, bottom: 4 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E5E7EB" />
-                  <XAxis type="number" tick={{ fontSize: 11, fill: "#646464" }} />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={160}
-                    tick={{ fontSize: 11, fill: "#181D27" }}
+      {/* Row 3: Performance Over Time (Full-Width, WhatsApp Pattern) */}
+      <section>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-[#212121]">
+            Performance Over Time
+          </h2>
+          <SegmentedControl
+            options={TIMELINE_OPTIONS}
+            value={timelineFilter}
+            onChange={setTimelineFilter}
+          />
+        </div>
+        <div className="rounded-lg border border-[#D2D6DB] bg-white p-5">
+          <div className="h-80 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart
+                data={RCS_TIMELINE_DATA}
+                margin={{ top: 10, right: 20, left: 0, bottom: 5 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke="#EAECF0"
+                />
+                <XAxis
+                  dataKey="date"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12, fill: "#667085" }}
+                />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12, fill: "#667085" }}
+                />
+                <RechartsTooltip content={<CustomTooltip />} />
+                <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
+                {(timelineFilter === "all" || timelineFilter === "Sent") && (
+                  <Line
+                    type="monotone"
+                    dataKey="Sent"
+                    stroke="#0563E6"
+                    strokeWidth={2.5}
+                    dot={{ r: 3.5, fill: "#0563E6", stroke: "#ffffff", strokeWidth: 1.5 }}
+                    activeDot={{ r: 5 }}
+                    animationDuration={300}
                   />
-                  <Tooltip
-                    formatter={(value) =>
-                      topMetric === "readRate"
-                        ? [`${value}%`, "Read Rate"]
-                        : [Number(value).toLocaleString("en-IN"), "Action Clicks"]
-                    }
-                    contentStyle={{
-                      borderRadius: "10px",
-                      border: "1px solid #D2D6DB",
-                      fontSize: "12px",
-                    }}
+                )}
+                {(timelineFilter === "all" || timelineFilter === "Read") && (
+                  <Line
+                    type="monotone"
+                    dataKey="Read"
+                    stroke="#039855"
+                    strokeWidth={2.5}
+                    dot={{ r: 3.5, fill: "#039855", stroke: "#ffffff", strokeWidth: 1.5 }}
+                    activeDot={{ r: 5 }}
+                    animationDuration={300}
                   />
-                  <Bar
-                    dataKey={topMetric}
-                    radius={[0, 6, 6, 0]}
-                    barSize={20}
-                  >
-                    {RCS_TOP_CAMPAIGNS.map((entry, idx) => (
-                      <Cell
-                        key={entry.name}
-                        fill={idx === 0 ? "#0563E6" : idx === 1 ? "#3A84EC" : "#6FA5F2"}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
+                )}
+                {(timelineFilter === "all" || timelineFilter === "Clicked") && (
+                  <Line
+                    type="monotone"
+                    dataKey="Clicked"
+                    stroke="#D9A541"
+                    strokeWidth={2.5}
+                    dot={{ r: 3.5, fill: "#D9A541", stroke: "#ffffff", strokeWidth: 1.5 }}
+                    activeDot={{ r: 5 }}
+                    animationDuration={300}
+                  />
+                )}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </section>
 
-        {/* Best Time to Engage Heatmap */}
-        <Card className="lg:col-span-5">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold text-foreground">
-              Best Time to Engage (RCS)
-            </CardTitle>
-            <p className="text-xs text-neutral-content">
-              Peak rich-card read rates by day and hour window
-            </p>
-          </CardHeader>
-          <CardContent className="pt-2">
+      {/* Row 4: Top Campaigns by Engagement (Full-Width, WhatsApp Pattern) */}
+      <section>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-[#212121]">
+            Top Campaigns by Engagement
+          </h2>
+          <SegmentedControl
+            options={TOP_CAMPAIGN_OPTIONS}
+            value={topMetric}
+            onChange={setTopMetric}
+          />
+        </div>
+        <div className="rounded-lg border border-[#D2D6DB] bg-white p-5">
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={topCampaignsSorted}
+                layout="vertical"
+                margin={{ top: 4, right: 28, left: 16, bottom: 4 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  horizontal={false}
+                  stroke="#EAECF0"
+                />
+                <XAxis
+                  type="number"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12, fill: "#667085" }}
+                  unit={topMetric === "readRate" ? "%" : ""}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="name"
+                  width={185}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12, fill: "#344054" }}
+                />
+                <RechartsTooltip
+                  content={<CustomTooltip />}
+                  cursor={{ fill: "#F9FAFB" }}
+                />
+                <Bar
+                  dataKey={topMetric}
+                  name={topMetric === "readRate" ? "Read Rate (%)" : "Action Clicks"}
+                  fill="#0563E6"
+                  maxBarSize={20}
+                  radius={[0, 6, 6, 0]}
+                  animationDuration={300}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </section>
+
+      {/* Row 5: Best Time to Engage Customers (7x24 Heatmap, WhatsApp Pattern) */}
+      <section>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-[#212121]">
+            Best Time to Engage Customers
+          </h2>
+          <SegmentedControl
+            options={HEATMAP_OPTIONS}
+            value={heatmapMode}
+            onChange={setHeatmapMode}
+          />
+        </div>
+        <div className="rounded-lg border border-[#D2D6DB] bg-white p-5">
+          <TooltipProvider delayDuration={80}>
             <div className="overflow-x-auto">
-              <div className="min-w-[300px] space-y-1.5">
-                <div className="grid grid-cols-[44px_repeat(5,1fr)] gap-1.5 text-center text-[11px] font-medium text-neutral-content">
-                  <span />
-                  {ENGAGEMENT_SLOTS.map((slot) => (
-                    <span key={slot}>{slot}</span>
+              <div className="min-w-[680px]">
+                {/* Hour Column Headers */}
+                <div className="mb-1.5 grid grid-cols-[48px_repeat(24,minmax(0,1fr))] gap-1">
+                  <div />
+                  {HOURS.map((hour) => (
+                    <div
+                      key={hour}
+                      className="text-center text-[11px] tabular-nums text-[#667085]"
+                    >
+                      {hour % 2 === 0 ? hour : ""}
+                    </div>
                   ))}
                 </div>
-                {ENGAGEMENT_DAYS.map((day, dIdx) => (
-                  <div
-                    key={day}
-                    className="grid grid-cols-[44px_repeat(5,1fr)] items-center gap-1.5"
-                  >
-                    <span className="text-xs font-medium text-neutral-content">{day}</span>
-                    {ENGAGEMENT_MATRIX[dIdx].map((score, sIdx) => (
-                      <div
-                        key={`${day}-${sIdx}`}
-                        title={`${day} ${ENGAGEMENT_SLOTS[sIdx]}: ${score}% read rate`}
-                        className={`flex h-8 items-center justify-center rounded-md text-[11px] font-semibold tabular-nums ${getHeatCellClass(
-                          score
-                        )}`}
-                      >
-                        {score}%
-                      </div>
-                    ))}
-                  </div>
-                ))}
+
+                {/* 7 Day Rows */}
+                <div className="space-y-1">
+                  {heatmapRows.map((row) => (
+                    <div
+                      key={row.day}
+                      className="grid grid-cols-[48px_repeat(24,minmax(0,1fr))] items-center gap-1"
+                    >
+                      <span className="pr-2 text-right text-xs font-medium text-[#475467]">
+                        {row.day}
+                      </span>
+                      {row.cells.map((cell) => (
+                        <Fragment key={`${row.day}-${cell.hour}`}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={`${cell.day} ${formatHourRange(cell.hour)}: ${cell.score}% engagement`}
+                                className={`aspect-square w-full rounded-[4px] transition-transform hover:scale-110 hover:ring-2 hover:ring-[#0563E6]/40 cursor-pointer ${getHeatmapCellColor(cell.score)}`}
+                              />
+                            </TooltipTrigger>
+                            <TooltipContent className="text-xs">
+                              <p className="font-semibold">
+                                {cell.day}, {formatHourRange(cell.hour)}
+                              </p>
+                              <p className="text-muted-foreground">
+                                {heatmapMode === "clicked"
+                                  ? "Click propensity"
+                                  : heatmapMode === "read"
+                                    ? "Read velocity"
+                                    : "Engagement score"}
+                                : <span className="font-semibold text-foreground">{cell.score}%</span>
+                              </p>
+                            </TooltipContent>
+                          </Tooltip>
+                        </Fragment>
+                      ))}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
-          </CardContent>
-        </Card>
-      </div>
+          </TooltipProvider>
+
+          {/* Centered 5-Bucket Legend */}
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3 text-xs text-[#646464]">
+            <span>Low engagement</span>
+            <div className="flex items-center gap-1.5">
+              <span className="size-3.5 rounded-[3px] bg-[#EEF4FF] border border-[#D2D6DB]" />
+              <span className="size-3.5 rounded-[3px] bg-[#C7DFFE]" />
+              <span className="size-3.5 rounded-[3px] bg-[#7BB1F7]" />
+              <span className="size-3.5 rounded-[3px] bg-[#3A84EC]" />
+              <span className="size-3.5 rounded-[3px] bg-[#0563E6]" />
+            </div>
+            <span>High engagement</span>
+          </div>
+        </div>
+      </section>
     </div>
   )
 }

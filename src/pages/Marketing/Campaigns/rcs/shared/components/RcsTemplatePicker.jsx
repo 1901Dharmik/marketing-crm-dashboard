@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { useNavigate } from "react-router"
-import { ArrowLeft, ArrowRight, Layers, MessageSquare, Search, Sparkles } from "lucide-react"
+import { ArrowLeft, ArrowRight, Layers, MessageSquare, Search, Smartphone } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import RcsMiniPhone from "./RcsMiniPhone"
 import RcsPhonePreview from "./RcsPhonePreview"
@@ -15,37 +15,37 @@ function RcsTemplateCard({ template, isSelected, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className={`w-full flex gap-4 bg-card rounded-xl p-4 text-left items-stretch transition-all cursor-pointer ${
+      className={`w-full flex gap-4 bg-white rounded-[10px] p-4 text-left items-stretch transition-all cursor-pointer ${
         isSelected
-          ? "border-2 border-primary shadow-sm ring-1 ring-primary/20"
-          : "border border-border hover:border-primary/60"
+          ? "border-2 border-[#3A84EC] shadow-sm"
+          : "border border-[#D2D6DB] hover:border-[#3A84EC]/70"
       }`}
     >
-      <div className="relative w-[150px] h-[118px] shrink-0 bg-neutral-background border border-border rounded-lg overflow-hidden">
+      <div className="relative w-[150px] h-[118px] shrink-0 bg-[#F9FAFB] border border-[#E5E7EB] rounded-[8px] overflow-hidden">
         <RcsMiniPhone template={template} />
       </div>
       <div className="flex-1 min-w-0 flex flex-col justify-between">
         <div>
-          <p className="text-base font-semibold text-foreground leading-6 truncate">
+          <p className="text-base font-semibold text-black leading-6 truncate">
             {template.title}{" "}
-            <span className="text-sm font-normal italic text-neutral-content">
+            <span className="text-sm font-normal italic text-[#646464]">
               ({template.category})
             </span>
           </p>
-          <p className="text-sm text-neutral-content leading-5 line-clamp-2 mt-0.5">
+          <p className="text-sm text-[#646464] leading-5 line-clamp-2 mt-0.5">
             {template.preview}
           </p>
         </div>
         <div className="flex items-center justify-between gap-2 pt-2">
-          <div className="flex items-center gap-2 text-xs text-neutral-content">
-            <span className="inline-flex items-center gap-1 font-semibold text-primary">
+          <div className="flex items-center gap-2 text-xs text-[#646464]">
+            <span className="inline-flex items-center gap-1 font-semibold text-[#3A84EC]">
               <FormatIcon className="size-3.5" />
               {RCS_FORMAT_LABELS[template.format] || "Rich Card"}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="font-medium text-foreground">{template.badge}</span>
+            <span className="font-semibold text-black">{template.badge}</span>
           </div>
-          <ArrowRight className="size-4 text-neutral-content shrink-0" />
+          <ArrowRight className="size-4 text-[#646464] shrink-0" />
         </div>
       </div>
     </button>
@@ -53,7 +53,8 @@ function RcsTemplateCard({ template, isSelected, onClick }) {
 }
 
 /**
- * Reusable RCS template picker shared by One-Time and Automated RCS campaign flows.
+ * Reusable RCS template picker matching WhatsApp's OneTimeCampaignTemplates
+ * and BirthdayCampaigns exact visual geometry and split preview rail.
  */
 export default function RcsTemplatePicker({
   heading,
@@ -67,6 +68,7 @@ export default function RcsTemplatePicker({
   const [query, setQuery] = useState("")
   const [offer, setOffer] = useState("All")
   const [selectedId, setSelectedId] = useState(() => templates[0]?.id ?? "")
+  const [previewMode, setPreviewMode] = useState("rcs")
 
   const recommended = templates.find((t) => t.recommended) || templates[0]
 
@@ -91,11 +93,11 @@ export default function RcsTemplatePicker({
   }
 
   return (
-    <div className="h-[calc(100vh-56px)] overflow-hidden bg-neutral-background flex flex-col">
+    <div className="h-[calc(100vh-56px)] overflow-hidden bg-white flex flex-col">
       <div className="flex flex-col p-4 gap-4 flex-1 min-h-0">
-        {/* Page header */}
-        <div className="flex items-center justify-between border-b border-border pb-3 shrink-0">
-          <h1 className="text-[20px] font-semibold text-foreground leading-[28px]">
+        {/* Page header matching WhatsApp exactly */}
+        <div className="flex items-center justify-between border-b border-[#D2D6DB] pb-3 shrink-0">
+          <h1 className="text-[20px] font-semibold text-black leading-[28px]">
             {heading}
           </h1>
           <Button
@@ -110,21 +112,21 @@ export default function RcsTemplatePicker({
         </div>
 
         <div className="flex gap-4 items-stretch flex-1 min-h-0">
-          {/* Left: search + offer filter + scrollable cards */}
+          {/* Left: search + rounded-full offer pill bar + scrollable cards */}
           <div className="flex-1 min-w-0 flex flex-col gap-4 min-h-0">
             <div className="flex items-center justify-between gap-4 flex-wrap shrink-0">
               <div className="relative w-[320px] max-w-full shrink-0">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[#646464]" />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search RCS template"
-                  aria-label="Search RCS template"
-                  className="w-full h-9 rounded-lg border border-border bg-card pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+                  placeholder="Search template"
+                  aria-label="Search template"
+                  className="w-full h-9 rounded-[8px] border border-[#D2D6DB] bg-white pl-9 pr-3 text-sm text-black placeholder:text-[#979797] outline-none focus:border-primary"
                 />
               </div>
 
-              <div className="flex items-center bg-card border border-border rounded-full p-1">
+              <div className="flex items-center bg-white border border-[#D2D6DB] rounded-full p-1">
                 {OFFERS.map((o) => (
                   <button
                     key={o}
@@ -132,8 +134,8 @@ export default function RcsTemplatePicker({
                     onClick={() => setOffer(o)}
                     className={`rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                       offer === o
-                        ? "bg-primary-light text-primary"
-                        : "text-foreground hover:bg-muted"
+                        ? "bg-[#E7F0FD] text-[#3A84EC]"
+                        : "text-black hover:bg-[#F1F2F3]"
                     }`}
                   >
                     {o}
@@ -146,17 +148,14 @@ export default function RcsTemplatePicker({
               {recommended &&
                 !query.trim() &&
                 (offer === "All" || recommended.badge === offer) && (
-                  <div className="bg-primary-light/70 border border-primary-stroke/60 rounded-xl p-4 shrink-0">
-                    <div className="mb-3 flex items-start gap-2">
-                      <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" />
-                      <div>
-                        <p className="text-base font-semibold text-foreground leading-6">
-                          Recommended for You
-                        </p>
-                        <p className="text-sm text-neutral-content leading-5">
-                          {recommendedSubtitle}
-                        </p>
-                      </div>
+                  <div className="bg-[#F0F6FF] rounded-[10px] p-4 shrink-0">
+                    <div className="mb-3">
+                      <p className="text-base font-semibold text-black leading-6">
+                        Recommended for You
+                      </p>
+                      <p className="text-sm text-[#646464] leading-5">
+                        {recommendedSubtitle}
+                      </p>
                     </div>
                     <RcsTemplateCard
                       template={recommended}
@@ -176,10 +175,14 @@ export default function RcsTemplatePicker({
               ))}
 
               {rows.length === 0 &&
-                !(recommended && !query.trim() && (offer === "All" || recommended.badge === offer)) && (
-                  <div className="rounded-xl border border-dashed border-border bg-card py-12 text-center">
-                    <p className="text-sm font-medium text-foreground">No templates found</p>
-                    <p className="mt-1 text-xs text-neutral-content">
+                !(
+                  recommended &&
+                  !query.trim() &&
+                  (offer === "All" || recommended.badge === offer)
+                ) && (
+                  <div className="rounded-[10px] border border-dashed border-[#D2D6DB] bg-[#F9FAFB] py-12 text-center">
+                    <p className="text-sm font-medium text-black">No templates found</p>
+                    <p className="mt-1 text-xs text-[#646464]">
                       Try clearing your search or switching offer filters.
                     </p>
                   </div>
@@ -187,10 +190,36 @@ export default function RcsTemplatePicker({
             </div>
           </div>
 
-          {/* Right: fixed live RCS phone preview + CTA */}
-          <div className="w-[252px] shrink-0 flex flex-col items-center justify-start border-l border-border pl-4 pb-2">
-            <div className="w-[224px] h-[440px] shrink-0 flex items-center justify-center overflow-hidden">
-              <div className="w-[355px] h-[720px] shrink-0 scale-[0.6] origin-center">
+          {/* Right: sticky live RCS / SMS phone preview + CTA */}
+          <div className="w-[256px] shrink-0 flex flex-col items-center justify-start border-l border-[#D2D6DB] pl-4 pb-2">
+            <div className="mb-2 flex items-center gap-1 rounded-full border border-[#D2D6DB] bg-[#F9FAFB] p-0.5">
+              <button
+                type="button"
+                onClick={() => setPreviewMode("rcs")}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                  previewMode === "rcs"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-[#646464] hover:text-black"
+                }`}
+              >
+                <Smartphone className="size-3" />
+                RCS
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewMode("sms")}
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                  previewMode === "sms"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-[#646464] hover:text-black"
+                }`}
+              >
+                SMS Fallback
+              </button>
+            </div>
+
+            <div className="w-[224px] h-[420px] shrink-0 flex items-center justify-center overflow-hidden">
+              <div className="w-[355px] h-[720px] shrink-0 scale-[0.58] origin-center">
                 <RcsPhonePreview
                   format={active?.format || "rich_card"}
                   cardTitle={active?.cardTitle}
@@ -203,6 +232,8 @@ export default function RcsTemplatePicker({
                   carouselCards={active?.carouselCards || []}
                   actions={active?.actions || []}
                   quickReplies={active?.quickReplies || []}
+                  smsFallback={`${active?.cardTitle || active?.title}: ${active?.preview || ""}`}
+                  showSmsFallback={previewMode === "sms"}
                 />
               </div>
             </div>
@@ -210,7 +241,7 @@ export default function RcsTemplatePicker({
             <Button
               size="sm"
               onClick={handleUseTemplate}
-              className="mt-2 w-[140px] whitespace-nowrap"
+              className="mt-2 w-[144px] whitespace-nowrap"
             >
               Use Template
             </Button>

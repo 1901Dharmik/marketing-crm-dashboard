@@ -8,8 +8,10 @@ import {
   filterRcsTemplates,
   formatClockTime,
   formatRcsTextToHtml,
+  RCS_LIMITS,
   renderRcsMessage,
   validateRcsTemplateBody,
+  validateRcsTemplateSpec,
 } from "./rcsUtils.js"
 
 test("extractVariableIndices returns sorted unique variable numbers", () => {
@@ -29,6 +31,32 @@ test("validateRcsTemplateBody enforces non-empty and boundary variable rules", (
   assert.equal(validateRcsTemplateBody("{{1}} welcome to our store").valid, false)
   assert.equal(validateRcsTemplateBody("Welcome to our store {{1}}").valid, false)
   assert.equal(validateRcsTemplateBody("Hi {{1}}, enjoy 20% off this weekend!").valid, true)
+})
+
+test("validateRcsTemplateSpec checks Google RBM limits for carousels, labels, and chips", () => {
+  const validSpec = validateRcsTemplateSpec({
+    name: "Weekend Promo",
+    format: "rich_card",
+    cardTitle: "Flat 20% Off",
+    body: "Hi {{1}}, enjoy 20% off this weekend!",
+    actions: [{ type: "copy", label: "Copy SAVE20", value: "SAVE20" }],
+    quickReplies: ["Book Now", "See Menu"],
+  })
+  assert.equal(validSpec.valid, true)
+
+  const invalidCarousel = validateRcsTemplateSpec({
+    name: "Bad Carousel",
+    format: "carousel",
+    cardTitle: "Title",
+    body: "Swipe through offers!",
+    carouselCards: [{ id: "1", title: "Only 1 card" }],
+    actions: [{ type: "url", label: "This label is way longer than 25 chars" }],
+    quickReplies: Array.from({ length: 12 }, (_, i) => `Chip ${i}`),
+  })
+  assert.equal(invalidCarousel.valid, false)
+  assert.ok(invalidCarousel.issues.length >= 3)
+  assert.equal(RCS_LIMITS.maxCarouselCards, 10)
+  assert.equal(RCS_LIMITS.maxChips, 11)
 })
 
 test("calculateRcsCost computes exact pricing per RCS message format with 18% GST", () => {

@@ -1,32 +1,34 @@
 import { useMemo, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Calendar as CalendarIcon,
-  Clock,
-  ExternalLink,
+  CircleX,
   Image as ImageIcon,
+  Info,
   Layers,
-  MapPin,
   MessageSquare,
   Pencil,
-  Phone,
   Plus,
-  Search,
-  Send,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Trash2,
-  Upload,
+  X,
 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import ChangeAudienceDrawer, {
@@ -41,6 +43,8 @@ import {
   RCS_SEGMENTS,
 } from "../shared/rcsData"
 import {
+  RCS_LIMITS,
+  RCS_RATES,
   calculateRcsCost,
   formatClockTime,
   renderRcsMessage,
@@ -48,69 +52,130 @@ import {
 import { useRcsStore } from "../shared/useRcsStore"
 
 const STEPS = [
-  { num: 1, label: "Basics" },
-  { num: 2, label: "Message" },
-  { num: 3, label: "Audience" },
-  { num: 4, label: "Schedule" },
-  { num: 5, label: "Review" },
+  { num: 1, label: "Campaign Basics" },
+  { num: 2, label: "Message Setup" },
+  { num: 3, label: "Audience Selection" },
+  { num: 4, label: "Schedule & Test" },
+  { num: 5, label: "Review & Launch" },
 ]
 
 const OFFER_TYPES = ["Discount", "BOGO", "Free Item", "No Offer"]
+const COUNTRY_CODES = ["+91", "+1", "+44"]
 
 const FORMAT_OPTIONS = [
-  {
-    id: "rich_card",
-    label: "Rich Card",
-    desc: "Hero media, bold title, body & action buttons",
-    icon: ImageIcon,
-  },
-  {
-    id: "carousel",
-    label: "Rich Carousel",
-    desc: "Swipeable multi-card menu or product offers",
-    icon: Layers,
-  },
-  {
-    id: "text",
-    label: "Text Message",
-    desc: "Verified text with quick-reply chips",
-    icon: MessageSquare,
-  },
+  { id: "rich_card", label: "Rich Card", icon: Sparkles, desc: "Media banner + title + actions" },
+  { id: "carousel", label: "Rich Carousel", icon: Layers, desc: "2–10 swipeable rich cards" },
+  { id: "text", label: "Text Message", icon: MessageSquare, desc: "Verified text + reply chips" },
 ]
 
 const ACTION_TYPES = [
-  { id: "url", label: "Open URL", icon: ExternalLink },
-  { id: "dial", label: "Dial Number", icon: Phone },
-  { id: "location", label: "Open Map", icon: MapPin },
+  { value: "url", label: "Open URL", placeholder: "https://sajivan.in/book" },
+  { value: "dial", label: "Dial Phone", placeholder: "+91 98765 12121" },
+  { value: "location", label: "View Location", placeholder: "Indiranagar, Bengaluru" },
+  { value: "calendar", label: "Calendar Event", placeholder: "Weekend Dinner Pass" },
+  { value: "copy", label: "Copy Code", placeholder: "FESTIVE100" },
+  { value: "reply", label: "Suggested Reply", placeholder: "Claim Offer" },
 ]
 
-const formatShortDate = (date) => {
-  if (!date) return "Today"
-  return date.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  })
+const inputCls =
+  "h-[34px] rounded-[7px] border-[#D2D6DB] bg-white text-sm text-black placeholder:text-[#979797] focus-visible:border-primary focus-visible:ring-0"
+const selectCls =
+  "h-[34px] rounded-[8px] border-[#D2D6DB] bg-white text-sm text-black focus-visible:border-primary focus-visible:ring-0"
+
+const RequiredLabel = ({ children, ...props }) => (
+  <Label className="mb-2 block text-sm font-semibold text-black" {...props}>
+    {children}
+    <span className="ml-0.5 text-xs text-[#D92D20]">*</span>
+  </Label>
+)
+
+const ErrorText = ({ children }) => (
+  <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-[#D92D20]" role="alert">
+    <AlertCircle className="size-3.5 shrink-0" />
+    {children}
+  </p>
+)
+
+const formatDateLabel = (iso) => {
+  if (!iso) return "—"
+  const d = new Date(`${iso}T00:00:00`)
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+}
+
+/* Highlighted {{token}} body preview identical to WhatsApp Step 2 */
+function HighlightedBody({ body, values }) {
+  const parts = String(body ?? "").split(/(\{\{[^}]+\}\})/g)
+  return (
+    <p className="whitespace-pre-wrap text-sm leading-6 text-black">
+      {parts.map((part, idx) => {
+        const match = part.match(/^\{\{([^}]+)\}\}$/)
+        if (!match) return <span key={idx}>{part}</span>
+        const key = match[1].trim().toLowerCase().replace(/\s+/g, "_")
+        const resolved = values[key] || match[1].trim()
+        return (
+          <span
+            key={idx}
+            className="mx-0.5 inline-block rounded bg-[#E7F0FD] px-1.5 py-0.5 text-xs font-semibold text-[#3A84EC]"
+          >
+            {resolved}
+          </span>
+        )
+      })}
+    </p>
+  )
+}
+
+/* WhatsApp-exact SegmentCard */
+function SegmentCard({ segment, checked, onToggle }) {
+  return (
+    <label
+      className={`flex cursor-pointer items-start justify-between gap-3 rounded-[12px] border bg-white px-4 py-3.5 transition-colors ${
+        checked
+          ? "border-[#039855] bg-[#039855]/[0.03]"
+          : "border-[#D2D6DB] hover:border-[#039855]/50"
+      }`}
+    >
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-semibold text-black">{segment.title}</p>
+          <CountChip count={segment.count} />
+        </div>
+        <p className="mt-1 text-sm text-[#646464]">{segment.desc}</p>
+      </div>
+      <Checkbox
+        checked={checked}
+        onCheckedChange={onToggle}
+        className="mt-1 size-[18px] shrink-0 rounded-[5px] border-[#979797] data-[state=checked]:border-[#039855] data-[state=checked]:bg-white data-[state=checked]:text-[#039855]"
+      />
+    </label>
+  )
 }
 
 export default function CreateRcsOneTimeCampaign() {
   const navigate = useNavigate()
   const location = useLocation()
   const fileRef = useRef(null)
+  const carouselFileRefs = useRef({})
 
   const addCampaign = useRcsStore((s) => s.addCampaign)
   const availableCredits = useRcsStore((s) => s.credits)
 
   const initialTpl = location.state?.rcsTemplate || RCS_ONE_TIME_TEMPLATES[0]
+  const eventTitle = location.state?.eventTitle
 
   const [step, setStep] = useState(1)
   const [maxReached, setMaxReached] = useState(1)
+  const [tried, setTried] = useState(false)
   const [launched, setLaunched] = useState(false)
-  const [previewMode, setPreviewMode] = useState("rcs") // rcs | sms
+  const [previewMode, setPreviewMode] = useState("rcs")
+  const [audienceDrawerOpen, setAudienceDrawerOpen] = useState(false)
+  const [editingRawBody, setEditingRawBody] = useState(false)
 
-  // Step 1: Basics
+  // Step 1: Campaign Basics
   const [campaignName, setCampaignName] = useState(
-    initialTpl?.title || "Festive Rich Card Broadcast"
+    eventTitle || initialTpl?.title || "Festive Rich Card Offer"
   )
   const [offerType, setOfferType] = useState(initialTpl?.badge || "Discount")
   const [format, setFormat] = useState(initialTpl?.format || "rich_card")
@@ -120,34 +185,47 @@ export default function CreateRcsOneTimeCampaign() {
   const [cardTitle, setCardTitle] = useState(
     initialTpl?.cardTitle || "Flat ₹100 OFF — Celebrate With Us"
   )
-  const [body, setBody] = useState(
-    initialTpl?.body ||
-      "Hi {{customer_name}},\n\nCelebrate this week with us! Enjoy ₹{{offer value}} OFF on your next order at {{restaurant name}}.\n\nT&C Apply"
-  )
   const [offerValue, setOfferValue] = useState("100")
   const [restaurantName, setRestaurantName] = useState("Sajivan Kitchen")
+  const [body, setBody] = useState(
+    initialTpl?.body ||
+      "Hi {{customer_name}},\n\nCelebrate this season with us! Enjoy ₹{{offer value}} OFF on your next order at {{restaurant name}}.\n\nT&C Apply"
+  )
+  const [orientation, setOrientation] = useState(initialTpl?.orientation || "vertical")
+  const [thumbnailAlignment, setThumbnailAlignment] = useState(
+    initialTpl?.thumbnailAlignment || "left"
+  )
+  const [carouselCardWidth, setCarouselCardWidth] = useState(
+    initialTpl?.carouselCardWidth || "medium"
+  )
   const [media, setMedia] = useState(
     initialTpl?.image
-      ? { url: initialTpl.img || "/whatsapp/postformat.png", type: "image", height: "medium" }
-      : { url: "/whatsapp/postformat.png", type: "image", height: "medium" }
+      ? {
+          url: initialTpl.img || "/whatsapp/postformat.png",
+          name: "rcs-banner.png",
+          size: "1.4MB",
+          type: "image",
+          height: "medium",
+        }
+      : null
   )
   const [carouselCards, setCarouselCards] = useState(
-    initialTpl?.carouselCards?.length
+    initialTpl?.carouselCards?.length >= 2
       ? initialTpl.carouselCards
       : [
           {
             id: "c1",
             title: "Signature Combo",
-            description: "Handcrafted mains + welcome cooler.",
+            description: "Flat ₹100 off on handcrafted mains.",
             image: "/whatsapp/one-time/biryani.png",
             actionLabel: "Order Now",
           },
           {
             id: "c2",
             title: "Festive Dessert Platter",
-            description: "Complimentary sweet box on dine-in.",
+            description: "Complimentary sweet box on orders above ₹999.",
             image: "/whatsapp/postformat.png",
-            actionLabel: "Book Table",
+            actionLabel: "Claim Offer",
           },
         ]
   )
@@ -159,89 +237,106 @@ export default function CreateRcsOneTimeCampaign() {
   const [quickReplies, setQuickReplies] = useState(
     initialTpl?.quickReplies?.length ? initialTpl.quickReplies : ["Claim Offer", "View Menu"]
   )
-  const [newReply, setNewReply] = useState("")
+  const [newChip, setNewChip] = useState("")
   const [smsFallback, setSmsFallback] = useState(
-    "Celebrate with Sajivan Kitchen! Enjoy ₹100 OFF on your next visit. Book at sajivan.in/book"
+    `Special offer from Sajivan Kitchen: Enjoy ₹100 OFF on your next order! Visit sajivan.in/book`
   )
 
-  // Step 3: Audience
-  const [segmentQuery, setSegmentQuery] = useState("")
+  // Step 3: Audience Selection
   const [selectedSegments, setSelectedSegments] = useState(["all"])
-  const [customSegment, setCustomSegment] = useState(null)
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [customAudience, setCustomAudience] = useState(null)
 
   // Step 4: Schedule & Test
-  const [sendMode, setSendMode] = useState("now") // now | later
-  const [scheduleDate, setScheduleDate] = useState(() => new Date())
-  const [scheduleTime, setScheduleTime] = useState("10:30")
+  const [scheduleType, setScheduleType] = useState("now")
+  const [scheduleDate, setScheduleDate] = useState("2026-12-20")
+  const [scheduleTime, setScheduleTime] = useState("10:00")
+  const [cc, setCc] = useState("+91")
   const [testPhone, setTestPhone] = useState("")
-  const [testSent, setTestSent] = useState(false)
 
-  const allSegments = useMemo(
-    () => (customSegment ? [customSegment, ...RCS_SEGMENTS] : RCS_SEGMENTS),
-    [customSegment]
+  const tokenValues = useMemo(
+    () => ({
+      customer_name: "Karan",
+      offer_value: offerValue || "100",
+      restaurant_name: restaurantName || "Sajivan Kitchen",
+    }),
+    [offerValue, restaurantName]
   )
 
-  const filteredSegments = useMemo(() => {
-    const q = segmentQuery.trim().toLowerCase()
-    if (!q) return allSegments
-    return allSegments.filter(
-      (seg) =>
-        seg.title.toLowerCase().includes(q) || seg.desc.toLowerCase().includes(q)
-    )
-  }, [allSegments, segmentQuery])
+  const resolvedBody = useMemo(
+    () => renderRcsMessage(body, [], tokenValues),
+    [body, tokenValues]
+  )
 
-  const totalAudience = useMemo(() => {
-    return allSegments
-      .filter((seg) => selectedSegments.includes(seg.id))
-      .reduce((acc, seg) => acc + seg.count, 0)
-  }, [allSegments, selectedSegments])
+  const allSegments = useMemo(
+    () => (customAudience ? [...RCS_SEGMENTS, customAudience] : RCS_SEGMENTS),
+    [customAudience]
+  )
 
-  const selectedSegmentNames = useMemo(
+  const audienceCount = useMemo(
     () =>
       allSegments
-        .filter((seg) => selectedSegments.includes(seg.id))
-        .map((seg) => seg.title),
+        .filter((s) => selectedSegments.includes(s.id))
+        .reduce((sum, s) => sum + s.count, 0),
     [allSegments, selectedSegments]
   )
 
-  const renderedBody = useMemo(
-    () =>
-      renderRcsMessage(body, [], {
-        customer_name: "Karan",
-        offer_value: offerValue || "100",
-        "offer value": offerValue || "100",
-        restaurant_name: restaurantName || "Sajivan Kitchen",
-        "restaurant name": restaurantName || "Sajivan Kitchen",
-      }),
-    [body, offerValue, restaurantName]
+  const pricing = useMemo(
+    () => calculateRcsCost({ audienceCount, format }),
+    [audienceCount, format]
   )
 
-  const pricing = useMemo(
-    () => calculateRcsCost({ audienceCount: totalAudience, format }),
-    [totalAudience, format]
-  )
+  const stepErrors = useMemo(() => {
+    const errs = {}
+    if (step === 1) {
+      if (!campaignName.trim()) errs.campaignName = "Please enter a campaign name."
+    }
+    if (step === 2) {
+      if (!body.trim()) errs.body = "Message body cannot be empty."
+      if (format === "rich_card" && !cardTitle.trim()) {
+        errs.cardTitle = "Rich Card title is required."
+      }
+      if (format === "carousel" && carouselCards.length < RCS_LIMITS.minCarouselCards) {
+        errs.carousel = `Add at least ${RCS_LIMITS.minCarouselCards} carousel cards.`
+      }
+    }
+    if (step === 3) {
+      if (selectedSegments.length === 0) {
+        errs.audience = "Select at least one customer segment to continue."
+      }
+    }
+    if (step === 4 && scheduleType === "later") {
+      if (!scheduleDate) errs.scheduleDate = "Pick a launch date."
+      if (!scheduleTime) errs.scheduleTime = "Pick a launch time."
+    }
+    return errs
+  }, [
+    step,
+    campaignName,
+    body,
+    format,
+    cardTitle,
+    carouselCards.length,
+    selectedSegments.length,
+    scheduleType,
+    scheduleDate,
+    scheduleTime,
+  ])
 
   const goStep = (target) => {
+    setTried(false)
     setStep(target)
     setMaxReached((m) => Math.max(m, target))
   }
 
   const handleNext = () => {
-    if (step === 1 && !campaignName.trim()) {
-      toast.error("Please enter a campaign name to continue.")
+    if (Object.keys(stepErrors).length > 0) {
+      setTried(true)
       return
     }
-    if (step === 2 && !body.trim()) {
-      toast.error("Please enter a message body for your RCS campaign.")
-      return
-    }
-    if (step === 3 && totalAudience === 0) {
-      toast.error("Select at least one customer segment.")
-      return
-    }
-    if (step < 5) {
+    if (step < STEPS.length) {
       goStep(step + 1)
+    } else {
+      handleLaunch()
     }
   }
 
@@ -251,928 +346,1119 @@ export default function CreateRcsOneTimeCampaign() {
     )
   }
 
+  const handleSaveCustomAudience = (segment) => {
+    setCustomAudience(segment)
+    setSelectedSegments((prev) => (prev.includes(segment.id) ? prev : [...prev, segment.id]))
+    toast.success(`Custom segment "${segment.title}" applied.`)
+  }
+
+  const handleRemoveCustomAudience = (e) => {
+    e.stopPropagation()
+    setCustomAudience(null)
+    setSelectedSegments((prev) => prev.filter((id) => id !== "custom"))
+  }
+
   const handleUploadMedia = (e) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const url = URL.createObjectURL(file)
+    const sizeMb = `${(file.size / (1024 * 1024)).toFixed(1)}MB`
     setMedia({
-      url,
+      url: URL.createObjectURL(file),
+      name: file.name,
+      size: sizeMb,
       type: file.type.startsWith("video/") ? "video" : "image",
       height: media?.height || "medium",
     })
-    toast.success("Media updated for RCS Rich Card.")
+    toast.success("RCS media attached.")
   }
 
-  const handleAddAction = () => {
-    if (actions.length >= 3) {
-      toast.error("RCS supports up to 3 suggested actions per card.")
+  const handleUploadCarouselImage = (cardId, e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    setCarouselCards((prev) =>
+      prev.map((card) => (card.id === cardId ? { ...card, image: url } : card))
+    )
+    toast.success("Carousel card media updated.")
+  }
+
+  const addCarouselCard = () => {
+    if (carouselCards.length >= RCS_LIMITS.maxCarouselCards) {
+      toast.error(`Google RBM allows up to ${RCS_LIMITS.maxCarouselCards} carousel cards.`)
+      return
+    }
+    setCarouselCards((prev) => [
+      ...prev,
+      {
+        id: `c-${Date.now()}`,
+        title: `Featured Item ${prev.length + 1}`,
+        description: "Describe this offer or product highlight.",
+        image: "/whatsapp/postformat.png",
+        actionLabel: "Explore",
+      },
+    ])
+  }
+
+  const updateCarouselCard = (id, key, val) => {
+    setCarouselCards((prev) => prev.map((c) => (c.id === id ? { ...c, [key]: val } : c)))
+  }
+
+  const removeCarouselCard = (id) => {
+    if (carouselCards.length <= RCS_LIMITS.minCarouselCards) {
+      toast.error(`A Rich Carousel requires at least ${RCS_LIMITS.minCarouselCards} cards.`)
+      return
+    }
+    setCarouselCards((prev) => prev.filter((c) => c.id !== id))
+  }
+
+  const addAction = () => {
+    if (actions.length >= RCS_LIMITS.maxCardActions) {
+      toast.error(`Google RBM allows up to ${RCS_LIMITS.maxCardActions} suggested actions per card.`)
       return
     }
     setActions((prev) => [
       ...prev,
-      { id: `act-${Date.now()}`, type: "url", label: "Visit Website", value: "https://sajivan.in" },
+      { id: `act-${Date.now()}`, type: "url", label: "Learn More", value: "https://sajivan.in" },
     ])
   }
 
-  const handleAddReply = () => {
-    const trimmed = newReply.trim()
+  const updateAction = (id, field, val) => {
+    setActions((prev) => prev.map((a) => (a.id === id ? { ...a, [field]: val } : a)))
+  }
+
+  const removeAction = (id) => {
+    setActions((prev) => prev.filter((a) => a.id !== id))
+  }
+
+  const addQuickReply = () => {
+    const trimmed = newChip.trim()
     if (!trimmed) return
-    if (quickReplies.length >= 4) {
-      toast.error("Up to 4 quick reply chips are recommended.")
+    if (trimmed.length > RCS_LIMITS.chipLabel) {
+      toast.error(`Reply chip cannot exceed ${RCS_LIMITS.chipLabel} characters.`)
+      return
+    }
+    if (quickReplies.length >= RCS_LIMITS.maxChips) {
+      toast.error(`Google RBM allows up to ${RCS_LIMITS.maxChips} suggested reply chips.`)
       return
     }
     setQuickReplies((prev) => [...prev, trimmed])
-    setNewReply("")
+    setNewChip("")
   }
 
   const handleSendTest = () => {
-    const cleaned = testPhone.replace(/\D/g, "")
-    if (cleaned.length < 10) {
-      toast.error("Enter a valid 10-digit mobile number to send a test RCS message.")
+    const digits = testPhone.replace(/\D/g, "")
+    if (digits.length < 10) {
+      toast.error("Enter a valid 10-digit mobile number.")
       return
     }
-    setTestSent(true)
-    toast.success(`Test RCS preview sent to +91 ${cleaned.slice(-10)}.`)
+    toast.success(`Test RCS message sent to ${cc} ${digits.slice(-10)}.`)
   }
 
   const handleSaveDraft = () => {
     addCampaign({
-      name: campaignName.trim() || "Untitled RCS Broadcast",
+      name: campaignName.trim() || "Untitled RCS Campaign",
       type: "One-time",
       format,
-      audience: totalAudience.toLocaleString("en-IN"),
+      audience: audienceCount ? audienceCount.toLocaleString("en-IN") : "—",
       schedule: "Draft",
       status: "Draft",
+      results: "—",
     })
     toast.success("RCS campaign saved as draft.")
     navigate("/rcs-campaign")
   }
 
   const handleLaunch = () => {
-    if (totalAudience === 0) {
-      toast.error("Please select an audience before launching.")
-      return
-    }
     addCampaign({
-      name: campaignName.trim() || "RCS Broadcast",
+      name: campaignName.trim() || "Untitled RCS Campaign",
       type: "One-time",
       format,
-      audience: totalAudience.toLocaleString("en-IN"),
+      audience: audienceCount.toLocaleString("en-IN"),
       schedule:
-        sendMode === "now"
-          ? formatShortDate(new Date())
-          : `${formatShortDate(scheduleDate)}, ${formatClockTime(scheduleTime)}`,
-      status: sendMode === "now" ? "Running" : "Scheduled",
-      creditsUsed: pricing.total,
+        scheduleType === "later"
+          ? `${formatDateLabel(scheduleDate)}, ${formatClockTime(scheduleTime)}`
+          : "Just now",
+      status: scheduleType === "later" ? "Scheduled" : "Running",
+      results: "—",
     })
     setLaunched(true)
     toast.success("RCS campaign launched successfully!")
   }
 
+  const selectedSegmentNames = allSegments
+    .filter((s) => selectedSegments.includes(s.id))
+    .map((s) => s.title)
+    .join(", ")
+
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-neutral-background">
-      <RcsWizardTopBar
-        steps={STEPS}
-        currentStep={launched ? 6 : step}
-        maxReached={launched ? 5 : maxReached}
-        onStepChange={launched ? undefined : goStep}
-        onExit={() => navigate("/rcs-campaign")}
-      />
+    <div className="relative flex h-screen flex-col overflow-hidden bg-white">
+      {!launched && (
+        <RcsWizardTopBar
+          steps={STEPS}
+          currentStep={step}
+          maxReached={maxReached}
+          onStepChange={goStep}
+          onExit={() => navigate("/rcs-campaign")}
+        />
+      )}
 
       {launched ? (
         <RcsCampaignSuccessCard
-          title="Your RCS Campaign Is Live!"
-          subtitle={`"${campaignName}" is queued for ${totalAudience.toLocaleString("en-IN")} customers (${
-            sendMode === "now"
-              ? "sending now"
-              : `scheduled for ${formatShortDate(scheduleDate)} at ${formatClockTime(scheduleTime)}`
-          }).`}
-          continueLabel="View RCS Dashboard"
+          title="Congratulations!"
+          subtitle={`Your RCS campaign "${campaignName}" is ${
+            scheduleType === "later"
+              ? `scheduled for ${formatDateLabel(scheduleDate)} at ${formatClockTime(scheduleTime)}`
+              : "now live and delivering verified rich messages"
+          }.`}
+          continueLabel="Back to RCS Dashboard"
           continueTo="/rcs-campaign"
         />
       ) : (
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          {/* Left: Form Panel */}
-          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-            <div className="flex-1 overflow-y-auto px-6 py-6 lg:px-10">
-              <div className="mx-auto max-w-[740px] space-y-6">
-                {/* STEP 1: BASICS */}
-                {step === 1 && (
-                  <>
-                    <div>
-                      <h1 className="text-xl font-semibold text-foreground">
-                        Campaign Basics
-                      </h1>
-                      <p className="mt-1 text-sm text-neutral-content">
-                        Name your one-time RCS broadcast and select the interactive card format.
+        <div className="flex min-h-0 flex-1 items-stretch gap-8 overflow-hidden px-9 py-4">
+          {/* ─── Left Panel (WhatsApp 735px #F9FAFB card + #F1F2F3 sticky footer) ─── */}
+          <div className="flex h-full w-full max-w-[735px] xl:w-[735px] shrink-0 flex-col overflow-hidden rounded-[12px] bg-[#F9FAFB]">
+            <div className="flex-1 min-h-0 overflow-y-auto px-7 pt-7 pb-6">
+              <div className="mb-6 flex items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-semibold leading-7 text-black">
+                    {STEPS[step - 1].label}
+                  </h1>
+                  {step === 3 && (
+                    <p className="mt-1 text-sm text-[#646464]">
+                      {selectedSegments.length} of {allSegments.length} segments ·{" "}
+                      <span className="font-semibold tabular-nums text-black">
+                        {audienceCount.toLocaleString("en-IN")}
+                      </span>{" "}
+                      customers
+                    </p>
+                  )}
+                </div>
+
+                {step === 3 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-[34px] gap-2 rounded-[8px] border-[#D2D6DB] bg-white px-3.5 text-sm font-medium text-black"
+                    onClick={() => setAudienceDrawerOpen(true)}
+                  >
+                    <SlidersHorizontal className="size-3.5" />
+                    Custom Segment
+                  </Button>
+                )}
+              </div>
+
+              {/* ── STEP 1: CAMPAIGN BASICS ── */}
+              {step === 1 && (
+                <div className="flex flex-col gap-6">
+                  <div>
+                    <RequiredLabel htmlFor="rcs-ot-name">Campaign Name</RequiredLabel>
+                    <Input
+                      id="rcs-ot-name"
+                      value={campaignName}
+                      onChange={(e) => setCampaignName(e.target.value)}
+                      placeholder="e.g. Festive Rich Card Offer"
+                      className={`${inputCls} ${
+                        tried && stepErrors.campaignName ? "border-[#D92D20]" : ""
+                      }`}
+                    />
+                    {tried && stepErrors.campaignName ? (
+                      <ErrorText>{stepErrors.campaignName}</ErrorText>
+                    ) : (
+                      <p className="mt-1.5 text-xs text-[#646464]">
+                        This name is internal and helps you identify the campaign later.
                       </p>
-                    </div>
+                    )}
+                  </div>
 
-                    <div className="space-y-5 rounded-xl border border-border bg-card p-5">
-                      <div className="space-y-2">
-                        <Label htmlFor="rcs-ot-name">
-                          Campaign Name <span className="text-error-content">*</span>
-                        </Label>
-                        <Input
-                          id="rcs-ot-name"
-                          value={campaignName}
-                          onChange={(e) => setCampaignName(e.target.value)}
-                          placeholder="e.g. Weekend Rich Menu Offer"
-                        />
-                      </div>
+                  <div>
+                    <RequiredLabel>Offer Type</RequiredLabel>
+                    <Select value={offerType} onValueChange={setOfferType}>
+                      <SelectTrigger className={`w-full ${selectCls}`}>
+                        <SelectValue placeholder="Select offer type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {OFFER_TYPES.map((o) => (
+                          <SelectItem key={o} value={o} className="text-sm">
+                            {o}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-                      <div className="space-y-2">
-                        <Label>Offer Type</Label>
-                        <div className="flex flex-wrap gap-2">
-                          {OFFER_TYPES.map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={() => setOfferType(t)}
-                              className={`rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                                offerType === t
-                                  ? "border-primary bg-primary-light text-primary"
-                                  : "border-border bg-background text-foreground hover:bg-muted"
-                              }`}
-                            >
-                              {t}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label>RCS Message Format</Label>
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                          {FORMAT_OPTIONS.map(({ id, label, desc, icon: Icon }) => (
-                            <button
-                              key={id}
-                              type="button"
-                              onClick={() => setFormat(id)}
-                              className={`flex flex-col items-start gap-2 rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
-                                format === id
-                                  ? "border-2 border-primary bg-primary-light/50"
-                                  : "border-border bg-background hover:border-primary/50"
-                              }`}
-                            >
-                              <span className="flex size-8 items-center justify-center rounded-lg bg-primary-light text-primary">
+                  <div>
+                    <RequiredLabel>RCS Message Format</RequiredLabel>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      {FORMAT_OPTIONS.map((opt) => {
+                        const Icon = opt.icon
+                        const active = format === opt.id
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setFormat(opt.id)}
+                            className={`flex flex-col items-start rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer ${
+                              active
+                                ? "border-[#3A84EC] bg-[#F0F6FF]"
+                                : "border-[#D2D6DB] bg-white hover:border-[#3A84EC]/60"
+                            }`}
+                          >
+                            <div className="flex w-full items-center justify-between">
+                              <span
+                                className={`flex size-8 items-center justify-center rounded-lg ${
+                                  active
+                                    ? "bg-[#3A84EC] text-white"
+                                    : "bg-[#F1F2F3] text-[#646464]"
+                                }`}
+                              >
                                 <Icon className="size-4" />
                               </span>
-                              <div>
-                                <p className="text-sm font-semibold text-foreground">{label}</p>
-                                <p className="mt-0.5 text-xs text-neutral-content leading-4">
-                                  {desc}
-                                </p>
-                              </div>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-neutral-background px-4 py-3.5">
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">
-                            Automatic SMS Fallback
-                          </p>
-                          <p className="text-xs text-neutral-content">
-                            Deliver a plain SMS automatically if a recipient&apos;s device does not support RCS.
-                          </p>
-                        </div>
-                        <Switch
-                          checked={enableSmsFallback}
-                          onCheckedChange={setEnableSmsFallback}
-                          aria-label="Toggle automatic SMS fallback"
-                        />
-                      </div>
+                              <span className="text-xs font-semibold tabular-nums text-[#646464]">
+                                ₹{RCS_RATES[opt.id].toFixed(2)}/msg
+                              </span>
+                            </div>
+                            <p className="mt-2.5 text-sm font-semibold text-black">{opt.label}</p>
+                            <p className="mt-0.5 text-xs text-[#646464]">{opt.desc}</p>
+                          </button>
+                        )
+                      })}
                     </div>
-                  </>
-                )}
+                  </div>
 
-                {/* STEP 2: MESSAGE SETUP */}
-                {step === 2 && (
-                  <>
+                  <div className="flex items-center justify-between gap-4 rounded-[10px] border border-[#D2D6DB] bg-white px-4 py-3.5">
                     <div>
-                      <h1 className="text-xl font-semibold text-foreground">
-                        Configure RCS Rich Message
-                      </h1>
-                      <p className="mt-1 text-sm text-neutral-content">
-                        Customize the verified card header, personalized offer tokens, media, and action buttons.
+                      <p className="text-sm font-semibold text-black">Automatic SMS Fallback</p>
+                      <p className="mt-0.5 text-xs text-[#646464]">
+                        Automatically deliver a plain SMS if a recipient&apos;s device does not support RCS.
                       </p>
                     </div>
+                    <Switch
+                      checked={enableSmsFallback}
+                      onCheckedChange={setEnableSmsFallback}
+                      aria-label="Enable automatic SMS fallback"
+                    />
+                  </div>
+                </div>
+              )}
 
-                    <div className="space-y-5 rounded-xl border border-border bg-card p-5">
-                      {format !== "text" && (
-                        <div className="space-y-2">
-                          <Label htmlFor="rcs-card-title">Rich Card Title</Label>
-                          <Input
-                            id="rcs-card-title"
-                            value={cardTitle}
-                            onChange={(e) => setCardTitle(e.target.value)}
-                            placeholder="e.g. Flat ₹100 OFF — Weekend Special"
-                          />
-                        </div>
-                      )}
+              {/* ── STEP 2: MESSAGE SETUP ── */}
+              {step === 2 && (
+                <div className="flex flex-col gap-6">
+                  {/* Live Tokenized Body Card (WhatsApp style) */}
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <RequiredLabel className="mb-0">Message Body</RequiredLabel>
+                      <button
+                        type="button"
+                        onClick={() => setEditingRawBody((v) => !v)}
+                        className="text-xs font-semibold text-[#3A84EC] hover:underline cursor-pointer"
+                      >
+                        {editingRawBody ? "Preview Tokens" : "Edit Raw Copy"}
+                      </button>
+                    </div>
 
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div className="space-y-1.5">
-                          <Label htmlFor="rcs-offer-val">Offer Value Token</Label>
-                          <Input
-                            id="rcs-offer-val"
-                            value={offerValue}
-                            onChange={(e) => setOfferValue(e.target.value)}
-                            placeholder="e.g. 100 or 20%"
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label htmlFor="rcs-brand-val">Business / Outlet Name</Label>
-                          <Input
-                            id="rcs-brand-val"
-                            value={restaurantName}
-                            onChange={(e) => setRestaurantName(e.target.value)}
-                            placeholder="Sajivan Kitchen"
-                          />
-                        </div>
+                    {editingRawBody ? (
+                      <Textarea
+                        rows={4}
+                        value={body}
+                        onChange={(e) => setBody(e.target.value)}
+                        placeholder="Write your verified RCS message..."
+                        className="rounded-[10px] border-[#D2D6DB] bg-white text-sm text-black focus-visible:border-primary focus-visible:ring-0"
+                      />
+                    ) : (
+                      <div className="rounded-[10px] border border-[#D2D6DB] bg-white px-4 py-3.5">
+                        <HighlightedBody body={body} values={tokenValues} />
                       </div>
+                    )}
+                    {tried && stepErrors.body && <ErrorText>{stepErrors.body}</ErrorText>}
+                  </div>
 
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <Label htmlFor="rcs-body">
-                            Message Body <span className="text-error-content">*</span>
-                          </Label>
-                          <span className="text-xs tabular-nums text-neutral-content">
-                            {body.length} / 2000
+                  {/* Quick Variable Fields (WhatsApp style ₹ prefix + Restaurant Name) */}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="rcs-offer-val" className="mb-2 block text-sm font-semibold text-black">
+                        Offer Value
+                      </Label>
+                      <div className="flex">
+                        <span className="flex h-[34px] items-center rounded-l-[7px] border border-r-0 border-[#D2D6DB] bg-[#F1F2F3] px-3 text-sm font-semibold text-[#646464]">
+                          ₹
+                        </span>
+                        <Input
+                          id="rcs-offer-val"
+                          value={offerValue}
+                          onChange={(e) => setOfferValue(e.target.value)}
+                          placeholder="100"
+                          className="h-[34px] rounded-l-none rounded-r-[7px] border-[#D2D6DB] bg-white text-sm text-black focus-visible:border-primary focus-visible:ring-0"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <Label htmlFor="rcs-rest-name" className="mb-2 block text-sm font-semibold text-black">
+                        Restaurant / Brand Name
+                      </Label>
+                      <Input
+                        id="rcs-rest-name"
+                        value={restaurantName}
+                        onChange={(e) => setRestaurantName(e.target.value)}
+                        placeholder="Sajivan Kitchen"
+                        className={inputCls}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Rich Card Title & Layout Controls */}
+                  {format !== "text" && (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <div className="mb-2 flex items-center justify-between">
+                          <RequiredLabel htmlFor="rcs-card-title" className="mb-0">
+                            Rich Card Title
+                          </RequiredLabel>
+                          <span className="text-[11px] tabular-nums text-[#646464]">
+                            {cardTitle.length}/{RCS_LIMITS.cardTitle}
                           </span>
                         </div>
-                        <Textarea
-                          id="rcs-body"
-                          rows={5}
-                          value={body}
-                          onChange={(e) => setBody(e.target.value)}
-                          placeholder="Write your RCS message..."
+                        <Input
+                          id="rcs-card-title"
+                          value={cardTitle}
+                          maxLength={RCS_LIMITS.cardTitle}
+                          onChange={(e) => setCardTitle(e.target.value)}
+                          placeholder="Flat ₹100 OFF — Celebrate With Us"
+                          className={`${inputCls} ${
+                            tried && stepErrors.cardTitle ? "border-[#D92D20]" : ""
+                          }`}
                         />
-                        <p className="text-xs text-neutral-content">
-                          Supported tokens: <code className="font-semibold text-primary">{"{{customer_name}}"}</code>,{" "}
-                          <code className="font-semibold text-primary">{"{{offer value}}"}</code>,{" "}
-                          <code className="font-semibold text-primary">{"{{restaurant name}}"}</code>
-                        </p>
+                        {tried && stepErrors.cardTitle && (
+                          <ErrorText>{stepErrors.cardTitle}</ErrorText>
+                        )}
                       </div>
 
-                      {format === "rich_card" && (
-                        <div className="space-y-2.5">
-                          <Label>Rich Card Media</Label>
-                          <div className="flex flex-wrap items-center gap-3">
-                            <input
-                              ref={fileRef}
-                              type="file"
-                              accept="image/*,video/*"
-                              className="hidden"
-                              onChange={handleUploadMedia}
-                            />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="gap-1.5"
-                              onClick={() => fileRef.current?.click()}
-                            >
-                              <Upload className="size-3.5" />
-                              Upload Image / Video
-                            </Button>
-                            {media?.url && (
-                              <Button
+                      {format === "rich_card" ? (
+                        <div>
+                          <Label className="mb-2 block text-sm font-semibold text-black">
+                            Card Orientation
+                          </Label>
+                          <Select value={orientation} onValueChange={setOrientation}>
+                            <SelectTrigger className={`w-full ${selectCls}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="vertical" className="text-sm">
+                                Vertical Card (Banner Top)
+                              </SelectItem>
+                              <SelectItem value="horizontal" className="text-sm">
+                                Horizontal Card (Thumbnail Side)
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      ) : (
+                        <div>
+                          <Label className="mb-2 block text-sm font-semibold text-black">
+                            Carousel Card Width
+                          </Label>
+                          <Select value={carouselCardWidth} onValueChange={setCarouselCardWidth}>
+                            <SelectTrigger className={`w-full ${selectCls}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="small" className="text-sm">
+                                Small (Compact 120dp)
+                              </SelectItem>
+                              <SelectItem value="medium" className="text-sm">
+                                Medium (Standard 232dp)
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Rich Card Media Upload (WhatsApp thumbnail card style) */}
+                  {format === "rich_card" && (
+                    <div>
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <Label className="text-sm font-semibold text-black">Card Media</Label>
+                        {orientation === "horizontal" ? (
+                          <div className="flex items-center gap-1 rounded-lg border border-[#D2D6DB] bg-white p-0.5 text-xs">
+                            {["left", "right"].map((side) => (
+                              <button
+                                key={side}
                                 type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="text-error-content hover:text-error-content"
-                                onClick={() => setMedia(null)}
+                                onClick={() => setThumbnailAlignment(side)}
+                                className={`rounded-md px-2.5 py-0.5 font-medium capitalize cursor-pointer ${
+                                  thumbnailAlignment === side
+                                    ? "bg-[#E7F0FD] text-[#3A84EC]"
+                                    : "text-[#646464]"
+                                }`}
                               >
-                                Remove Media
-                              </Button>
-                            )}
-                            <div className="ml-auto flex items-center gap-1.5 text-xs">
-                              <span className="text-neutral-content">Height:</span>
+                                {side}
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          media && (
+                            <div className="flex items-center gap-1 rounded-lg border border-[#D2D6DB] bg-white p-0.5 text-xs">
                               {["short", "medium", "tall"].map((h) => (
                                 <button
                                   key={h}
                                   type="button"
-                                  onClick={() =>
-                                    setMedia((m) =>
-                                      m ? { ...m, height: h } : { url: "/whatsapp/postformat.png", type: "image", height: h }
-                                    )
-                                  }
-                                  className={`rounded-md px-2 py-1 capitalize cursor-pointer ${
-                                    media?.height === h
-                                      ? "bg-primary-light font-semibold text-primary"
-                                      : "text-neutral-content hover:bg-muted"
+                                  onClick={() => setMedia((m) => ({ ...m, height: h }))}
+                                  className={`rounded-md px-2.5 py-0.5 font-medium capitalize cursor-pointer ${
+                                    media.height === h
+                                      ? "bg-[#E7F0FD] text-[#3A84EC]"
+                                      : "text-[#646464]"
                                   }`}
                                 >
                                   {h}
                                 </button>
                               ))}
                             </div>
-                          </div>
-                        </div>
-                      )}
+                          )
+                        )}
+                      </div>
 
-                      {format === "carousel" && (
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between">
-                            <Label>Carousel Cards ({carouselCards.length})</Label>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="gap-1"
-                              onClick={() =>
-                                setCarouselCards((prev) => [
-                                  ...prev,
-                                  {
-                                    id: `card-${Date.now()}`,
-                                    title: `Card ${prev.length + 1}`,
-                                    description: "Highlight an exclusive offer or menu dish.",
-                                    image: "/whatsapp/postformat.png",
-                                    actionLabel: "Explore",
-                                  },
-                                ])
-                              }
-                            >
-                              <Plus className="size-3.5" />
-                              Add Card
-                            </Button>
-                          </div>
-                          <div className="space-y-2.5">
-                            {carouselCards.map((card, idx) => (
-                              <div
-                                key={card.id}
-                                className="grid grid-cols-1 gap-2.5 rounded-lg border border-border bg-neutral-background p-3 sm:grid-cols-[1fr_1fr_auto]"
-                              >
-                                <Input
-                                  aria-label={`Carousel card ${idx + 1} title`}
-                                  value={card.title}
-                                  onChange={(e) =>
-                                    setCarouselCards((prev) =>
-                                      prev.map((c) =>
-                                        c.id === card.id ? { ...c, title: e.target.value } : c
-                                      )
-                                    )
-                                  }
-                                  placeholder="Card title"
-                                />
-                                <Input
-                                  aria-label={`Carousel card ${idx + 1} button`}
-                                  value={card.actionLabel}
-                                  onChange={(e) =>
-                                    setCarouselCards((prev) =>
-                                      prev.map((c) =>
-                                        c.id === card.id ? { ...c, actionLabel: e.target.value } : c
-                                      )
-                                    )
-                                  }
-                                  placeholder="Button label"
-                                />
-                                {carouselCards.length > 1 && (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    aria-label="Delete carousel card"
-                                    onClick={() =>
-                                      setCarouselCards((prev) =>
-                                        prev.filter((c) => c.id !== card.id)
-                                      )
-                                    }
-                                  >
-                                    <Trash2 className="size-4 text-error-content" />
-                                  </Button>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                      <input
+                        ref={fileRef}
+                        type="file"
+                        accept="image/*,video/*"
+                        className="hidden"
+                        onChange={handleUploadMedia}
+                      />
 
-                      {/* Suggested Actions */}
-                      <div className="space-y-3 border-t border-border pt-4">
-                        <div className="flex items-center justify-between">
-                          <Label>Suggested Action Buttons</Label>
+                      {media ? (
+                        <div className="flex items-center gap-3 rounded-[10px] border border-[#D2D6DB] bg-white px-4 py-3">
+                          <img
+                            src={media.url}
+                            alt=""
+                            className="size-[48px] shrink-0 rounded-[8px] object-cover"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium text-black">
+                              {media.name || "rcs-banner.png"}
+                            </p>
+                            <p className="text-xs text-[#646464]">{media.size || "1.4MB"}</p>
+                          </div>
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="gap-1"
-                            onClick={handleAddAction}
+                            className="h-8 text-xs"
+                            onClick={() => fileRef.current?.click()}
                           >
-                            <Plus className="size-3.5" />
-                            Add Action
+                            Replace
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            aria-label="Remove media"
+                            onClick={() => setMedia(null)}
+                          >
+                            <Trash2 className="size-4" />
                           </Button>
                         </div>
-
-                        <div className="space-y-2.5">
-                          {actions.map((act) => (
-                            <div
-                              key={act.id}
-                              className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-neutral-background p-3 sm:grid-cols-[130px_1fr_1fr_auto]"
-                            >
-                              <select
-                                aria-label="Action type"
-                                value={act.type}
-                                onChange={(e) =>
-                                  setActions((prev) =>
-                                    prev.map((a) =>
-                                      a.id === act.id ? { ...a, type: e.target.value } : a
-                                    )
-                                  )
-                                }
-                                className="h-9 rounded-md border border-border bg-card px-2 text-xs font-medium text-foreground outline-none"
-                              >
-                                {ACTION_TYPES.map((t) => (
-                                  <option key={t.id} value={t.id}>
-                                    {t.label}
-                                  </option>
-                                ))}
-                              </select>
-                              <Input
-                                aria-label="Action label"
-                                value={act.label}
-                                onChange={(e) =>
-                                  setActions((prev) =>
-                                    prev.map((a) =>
-                                      a.id === act.id ? { ...a, label: e.target.value } : a
-                                    )
-                                  )
-                                }
-                                placeholder="Button label"
-                              />
-                              <Input
-                                aria-label="Action destination"
-                                value={act.value}
-                                onChange={(e) =>
-                                  setActions((prev) =>
-                                    prev.map((a) =>
-                                      a.id === act.id ? { ...a, value: e.target.value } : a
-                                    )
-                                  )
-                                }
-                                placeholder="https://... or phone"
-                              />
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label="Remove action"
-                                onClick={() =>
-                                  setActions((prev) => prev.filter((a) => a.id !== act.id))
-                                }
-                              >
-                                <Trash2 className="size-4 text-error-content" />
-                              </Button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Quick Replies */}
-                      <div className="space-y-2.5 border-t border-border pt-4">
-                        <Label>Suggested Reply Chips</Label>
-                        <div className="flex flex-wrap gap-2">
-                          {quickReplies.map((chip, idx) => (
-                            <span
-                              key={`${chip}-${idx}`}
-                              className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary-light px-3 py-1 text-xs font-medium text-primary"
-                            >
-                              {chip}
-                              <button
-                                type="button"
-                                aria-label={`Remove ${chip}`}
-                                onClick={() =>
-                                  setQuickReplies((prev) => prev.filter((_, i) => i !== idx))
-                                }
-                                className="hover:text-error-content cursor-pointer"
-                              >
-                                ×
-                              </button>
-                            </span>
-                          ))}
-                        </div>
-                        <div className="flex gap-2">
-                          <Input
-                            value={newReply}
-                            onChange={(e) => setNewReply(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault()
-                                handleAddReply()
-                              }
-                            }}
-                            placeholder="Add quick reply chip (e.g. Reserve Table)"
-                          />
-                          <Button type="button" variant="outline" onClick={handleAddReply}>
-                            Add
-                          </Button>
-                        </div>
-                      </div>
-
-                      {enableSmsFallback && (
-                        <div className="space-y-2 border-t border-border pt-4">
-                          <Label htmlFor="rcs-sms-fallback">SMS Fallback Message</Label>
-                          <Textarea
-                            id="rcs-sms-fallback"
-                            rows={2}
-                            value={smsFallback}
-                            onChange={(e) => setSmsFallback(e.target.value)}
-                            placeholder="Plain text sent if RCS is unavailable on the recipient's phone"
-                          />
-                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => fileRef.current?.click()}
+                          className="flex h-[64px] w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-[#979797] bg-white text-sm font-medium text-[#646464] transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                        >
+                          <ImageIcon className="size-4" />
+                          Upload rich card image or video
+                        </button>
                       )}
+                      <p className="mt-2 flex items-start gap-1.5 text-xs text-[#646464]">
+                        <Info className="mt-0.5 size-3.5 shrink-0" />
+                        Recommended 1440 × 720 px (2:1) JPG, PNG, or MP4 up to 10MB for crisp Google Messages rendering.
+                      </p>
                     </div>
-                  </>
-                )}
+                  )}
 
-                {/* STEP 3: AUDIENCE */}
-                {step === 3 && (
-                  <>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <h1 className="text-xl font-semibold text-foreground">
-                          Select Target Audience
-                        </h1>
-                        <p className="mt-1 text-sm text-neutral-content">
-                          Choose verified RCS-reachable segments or build a custom segment.
-                        </p>
+                  {/* Carousel Cards Manager (2–10 cards) */}
+                  {format === "carousel" && (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-sm font-semibold text-black">
+                          Carousel Cards ({carouselCards.length}/{RCS_LIMITS.maxCarouselCards})
+                        </Label>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 gap-1.5 bg-white text-xs"
+                          onClick={addCarouselCard}
+                        >
+                          <Plus className="size-3.5" />
+                          Add Card
+                        </Button>
                       </div>
+                      <div className="space-y-3">
+                        {carouselCards.map((card, idx) => (
+                          <div
+                            key={card.id}
+                            className="rounded-[10px] border border-[#D2D6DB] bg-white p-3.5 space-y-3"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-semibold text-black">
+                                Card {idx + 1}
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  ref={(el) => {
+                                    carouselFileRefs.current[card.id] = el
+                                  }}
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  onChange={(e) => handleUploadCarouselImage(card.id, e)}
+                                />
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 text-xs"
+                                  onClick={() => carouselFileRefs.current[card.id]?.click()}
+                                >
+                                  Change Image
+                                </Button>
+                                {carouselCards.length > RCS_LIMITS.minCarouselCards && (
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove card ${idx + 1}`}
+                                    onClick={() => removeCarouselCard(card.id)}
+                                    className="rounded p-1 text-[#646464] hover:text-[#D92D20] cursor-pointer"
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                              <Input
+                                value={card.title}
+                                onChange={(e) => updateCarouselCard(card.id, "title", e.target.value)}
+                                placeholder="Card title"
+                                className={inputCls}
+                              />
+                              <Input
+                                value={card.actionLabel}
+                                onChange={(e) =>
+                                  updateCarouselCard(card.id, "actionLabel", e.target.value)
+                                }
+                                placeholder="Button label (max 25 chars)"
+                                maxLength={RCS_LIMITS.chipLabel}
+                                className={inputCls}
+                              />
+                            </div>
+                            <Input
+                              value={card.description}
+                              onChange={(e) =>
+                                updateCarouselCard(card.id, "description", e.target.value)
+                              }
+                              placeholder="Short card description"
+                              className={inputCls}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      {tried && stepErrors.carousel && <ErrorText>{stepErrors.carousel}</ErrorText>}
+                    </div>
+                  )}
+
+                  {/* Suggested Actions (up to 4 — shadcn Select) */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-sm font-semibold text-black">
+                        Suggested Actions ({actions.length}/{RCS_LIMITS.maxCardActions})
+                      </Label>
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="gap-1.5"
-                        onClick={() => setDrawerOpen(true)}
+                        className="h-8 gap-1.5 bg-white text-xs"
+                        disabled={actions.length >= RCS_LIMITS.maxCardActions}
+                        onClick={addAction}
                       >
-                        <Sparkles className="size-3.5 text-primary" />
-                        {customSegment ? "Edit Custom Audience" : "Create Custom Audience"}
+                        <Plus className="size-3.5" />
+                        Add Action
                       </Button>
                     </div>
-
-                    <div className="space-y-4 rounded-xl border border-border bg-card p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="relative flex-1 min-w-[220px]">
-                          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                          <Input
-                            value={segmentQuery}
-                            onChange={(e) => setSegmentQuery(e.target.value)}
-                            placeholder="Search segments..."
-                            className="pl-9"
-                          />
-                        </div>
-                        <div className="flex items-center gap-2 text-xs">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedSegments(allSegments.map((s) => s.id))}
-                            className="font-semibold text-primary hover:underline cursor-pointer"
+                    <div className="space-y-2.5">
+                      {actions.map((act) => {
+                        const typeMeta =
+                          ACTION_TYPES.find((t) => t.value === act.type) || ACTION_TYPES[0]
+                        return (
+                          <div
+                            key={act.id}
+                            className="grid grid-cols-1 gap-2 rounded-[10px] border border-[#D2D6DB] bg-white p-3 sm:grid-cols-[148px_1fr_1fr_auto] items-center"
                           >
-                            Select all
-                          </button>
-                          <span className="text-border">|</span>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedSegments([])}
-                            className="font-medium text-neutral-content hover:text-foreground cursor-pointer"
-                          >
-                            Clear
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2.5">
-                        {filteredSegments.map((seg) => {
-                          const checked = selectedSegments.includes(seg.id)
-                          return (
-                            <label
-                              key={seg.id}
-                              className={`flex cursor-pointer items-start justify-between gap-4 rounded-xl border p-4 transition-colors ${
-                                checked
-                                  ? "border-primary bg-primary-light/40"
-                                  : "border-border bg-background hover:border-primary/50"
-                              }`}
+                            <Select
+                              value={act.type}
+                              onValueChange={(val) => updateAction(act.id, "type", val)}
                             >
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2">
-                                  <p className="text-sm font-semibold text-foreground">
-                                    {seg.title}
-                                  </p>
-                                  <CountChip count={seg.count.toLocaleString("en-IN")} />
-                                </div>
-                                <p className="mt-1 text-xs text-neutral-content">{seg.desc}</p>
-                              </div>
-                              <Checkbox
-                                checked={checked}
-                                onCheckedChange={() => toggleSegment(seg.id)}
-                                className="mt-0.5"
-                              />
-                            </label>
-                          )
-                        })}
-                      </div>
+                              <SelectTrigger className={`w-full ${selectCls}`}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {ACTION_TYPES.map((t) => (
+                                  <SelectItem key={t.value} value={t.value} className="text-sm">
+                                    {t.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <Input
+                              value={act.label}
+                              maxLength={RCS_LIMITS.chipLabel}
+                              onChange={(e) => updateAction(act.id, "label", e.target.value)}
+                              placeholder="Button label (25 chars)"
+                              className={inputCls}
+                            />
+                            <Input
+                              value={act.value}
+                              onChange={(e) => updateAction(act.id, "value", e.target.value)}
+                              placeholder={typeMeta.placeholder}
+                              className={inputCls}
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label="Remove action"
+                              className="size-8 text-[#646464] hover:text-[#D92D20]"
+                              onClick={() => removeAction(act.id)}
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
 
-                      <div className="flex items-center justify-between rounded-lg bg-neutral-background px-4 py-3 text-sm">
-                        <span className="text-neutral-content">Estimated Reach</span>
-                        <span className="font-semibold tabular-nums text-foreground">
-                          {totalAudience.toLocaleString("en-IN")} customers
+                  {/* Suggested Reply Chips (up to 11) */}
+                  <div className="space-y-2.5">
+                    <Label className="text-sm font-semibold text-black">
+                      Suggested Reply Chips ({quickReplies.length}/{RCS_LIMITS.maxChips})
+                    </Label>
+                    <div className="flex flex-wrap gap-2">
+                      {quickReplies.map((chip, idx) => (
+                        <span
+                          key={`${chip}-${idx}`}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#3A84EC]/30 bg-white px-3 py-1 text-xs font-medium text-[#3A84EC]"
+                        >
+                          {chip}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${chip}`}
+                            onClick={() =>
+                              setQuickReplies((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="text-[#646464] hover:text-[#D92D20] cursor-pointer"
+                          >
+                            <X className="size-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex gap-2">
+                      <Input
+                        value={newChip}
+                        maxLength={RCS_LIMITS.chipLabel}
+                        onChange={(e) => setNewChip(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault()
+                            addQuickReply()
+                          }
+                        }}
+                        placeholder="Add quick reply chip (max 25 chars)..."
+                        className={inputCls}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-[34px] bg-white px-4"
+                        onClick={addQuickReply}
+                      >
+                        Add
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* SMS Fallback Copy */}
+                  {enableSmsFallback && (
+                    <div>
+                      <div className="mb-2 flex items-center justify-between">
+                        <Label htmlFor="rcs-sms-fallback" className="text-sm font-semibold text-black">
+                          SMS Fallback Text
+                        </Label>
+                        <span className="text-[11px] tabular-nums text-[#646464]">
+                          {smsFallback.length} chars · {Math.max(1, Math.ceil(smsFallback.length / 160))}{" "}
+                          SMS
                         </span>
                       </div>
+                      <Textarea
+                        id="rcs-sms-fallback"
+                        rows={2}
+                        value={smsFallback}
+                        onChange={(e) => setSmsFallback(e.target.value)}
+                        className="rounded-[10px] border-[#D2D6DB] bg-white text-sm text-black focus-visible:border-primary focus-visible:ring-0"
+                      />
                     </div>
-                  </>
-                )}
+                  )}
+                </div>
+              )}
 
-                {/* STEP 4: SCHEDULE & TEST */}
-                {step === 4 && (
-                  <>
-                    <div>
-                      <h1 className="text-xl font-semibold text-foreground">
-                        Schedule &amp; Test Delivery
-                      </h1>
-                      <p className="mt-1 text-sm text-neutral-content">
-                        Send your RCS broadcast immediately or schedule it for peak engagement hours.
-                      </p>
-                    </div>
+              {/* ── STEP 3: AUDIENCE SELECTION (Exact WhatsApp Style) ── */}
+              {step === 3 && (
+                <div className="flex flex-col gap-3">
+                  {RCS_SEGMENTS.map((seg) => (
+                    <SegmentCard
+                      key={seg.id}
+                      segment={seg}
+                      checked={selectedSegments.includes(seg.id)}
+                      onToggle={() => toggleSegment(seg.id)}
+                    />
+                  ))}
 
-                    <div className="space-y-5 rounded-xl border border-border bg-card p-5">
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <button
-                          type="button"
-                          onClick={() => setSendMode("now")}
-                          className={`rounded-xl border p-4 text-left transition-all cursor-pointer ${
-                            sendMode === "now"
-                              ? "border-2 border-primary bg-primary-light/40"
-                              : "border-border bg-background hover:border-primary/50"
-                          }`}
-                        >
-                          <p className="text-sm font-semibold text-foreground">Send Immediately</p>
-                          <p className="mt-1 text-xs text-neutral-content">
-                            Start delivering RCS messages right after review.
+                  {/* Custom Audience slot (identical to WhatsApp) */}
+                  {customAudience ? (
+                    <div
+                      onClick={() => toggleSegment(customAudience.id)}
+                      className={`flex cursor-pointer items-start justify-between gap-3 rounded-[12px] border bg-white px-4 py-3.5 transition-colors ${
+                        selectedSegments.includes(customAudience.id)
+                          ? "border-[#039855] bg-[#039855]/[0.03]"
+                          : "border-[#D2D6DB] hover:border-[#039855]/50"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-semibold text-black">
+                            {customAudience.title}
                           </p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSendMode("later")}
-                          className={`rounded-xl border p-4 text-left transition-all cursor-pointer ${
-                            sendMode === "later"
-                              ? "border-2 border-primary bg-primary-light/40"
-                              : "border-border bg-background hover:border-primary/50"
-                          }`}
-                        >
-                          <p className="text-sm font-semibold text-foreground">Schedule for Later</p>
-                          <p className="mt-1 text-xs text-neutral-content">
-                            Pick a date and time for automated dispatch.
-                          </p>
-                        </button>
+                          <CountChip count={customAudience.count} />
+                          <span className="rounded-full bg-[#E7F0FD] px-2 py-0.5 text-[11px] font-medium text-[#3A84EC]">
+                            Custom
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm text-[#646464]">{customAudience.desc}</p>
                       </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label="Edit custom audience"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setAudienceDrawerOpen(true)
+                          }}
+                          className="rounded p-1 text-[#646464] hover:text-black cursor-pointer"
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Remove custom audience"
+                          onClick={handleRemoveCustomAudience}
+                          className="rounded p-1 text-[#646464] hover:text-[#D92D20] cursor-pointer"
+                        >
+                          <CircleX className="size-4" />
+                        </button>
+                        <Checkbox
+                          checked={selectedSegments.includes(customAudience.id)}
+                          onCheckedChange={() => toggleSegment(customAudience.id)}
+                          className="size-[18px] shrink-0 rounded-[5px] border-[#979797] data-[state=checked]:border-[#039855] data-[state=checked]:bg-white data-[state=checked]:text-[#039855]"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAudienceDrawerOpen(true)}
+                      className="flex h-[58px] w-full items-center justify-center gap-2 rounded-[12px] border border-dashed border-[#979797] bg-white text-sm font-medium text-[#646464] transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                    >
+                      <Plus className="size-4" />
+                      Create Custom Audience
+                    </button>
+                  )}
 
-                      {sendMode === "later" && (
-                        <div className="grid grid-cols-1 gap-4 rounded-xl border border-border bg-neutral-background p-4 sm:grid-cols-2">
-                          <div className="space-y-1.5">
-                            <Label>Delivery Date</Label>
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  className="w-full justify-start gap-2 bg-card font-normal"
-                                >
-                                  <CalendarIcon className="size-4 text-neutral-content" />
-                                  {formatShortDate(scheduleDate)}
-                                </Button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-auto p-0" align="start">
-                                <Calendar
-                                  mode="single"
-                                  selected={scheduleDate}
-                                  onSelect={(d) => d && setScheduleDate(d)}
-                                />
-                              </PopoverContent>
-                            </Popover>
-                          </div>
+                  {tried && stepErrors.audience && <ErrorText>{stepErrors.audience}</ErrorText>}
+                </div>
+              )}
 
-                          <div className="space-y-1.5">
-                            <Label htmlFor="rcs-schedule-time">Delivery Time</Label>
-                            <div className="relative">
-                              <Clock className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-neutral-content" />
-                              <Input
-                                id="rcs-schedule-time"
-                                type="time"
-                                value={scheduleTime}
-                                onChange={(e) => setScheduleTime(e.target.value)}
-                                className="bg-card pl-9"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Send Test RCS */}
-                      <div className="space-y-3 border-t border-border pt-4">
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">
-                            Send a Test RCS Message
-                          </p>
-                          <p className="text-xs text-neutral-content">
-                            Preview how the verified sender badge, media card, and buttons render on your phone.
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <div className="flex items-center rounded-md border border-border bg-neutral-background px-3 text-sm font-medium text-neutral-content">
-                            +91
-                          </div>
-                          <Input
-                            value={testPhone}
-                            onChange={(e) => setTestPhone(e.target.value)}
-                            placeholder="98765 43210"
-                            aria-label="Test mobile number"
-                            className="flex-1 min-w-[180px]"
+              {/* ── STEP 4: SCHEDULE & TEST (Exact WhatsApp Style) ── */}
+              {step === 4 && (
+                <div className="flex flex-col gap-6">
+                  <div>
+                    <RequiredLabel>When do you wish to send this campaign?</RequiredLabel>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {[
+                        {
+                          id: "now",
+                          title: "Send Now",
+                          desc: "Deliver verified RCS immediately after launch",
+                        },
+                        {
+                          id: "later",
+                          title: "Send Later",
+                          desc: "Schedule a specific date and time",
+                        },
+                      ].map((opt) => (
+                        <label
+                          key={opt.id}
+                          className={`flex cursor-pointer items-start gap-3 rounded-[10px] border bg-white px-4 py-3.5 transition-colors ${
+                            scheduleType === opt.id
+                              ? "border-[#039855]"
+                              : "border-[#D2D6DB] hover:border-[#039855]/50"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="rcs-schedule-type"
+                            checked={scheduleType === opt.id}
+                            onChange={() => setScheduleType(opt.id)}
+                            className="mt-0.5 size-4 accent-[#039855]"
                           />
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="gap-1.5"
-                            onClick={handleSendTest}
-                          >
-                            <Send className="size-3.5" />
-                            Send Test
-                          </Button>
-                        </div>
-                        {testSent && (
-                          <p className="text-xs font-medium text-success-content">
-                            Test RCS delivered to +91 {testPhone.replace(/\D/g, "").slice(-10)}.
-                          </p>
+                          <div>
+                            <p className="text-sm font-semibold text-black">{opt.title}</p>
+                            <p className="mt-0.5 text-xs text-[#646464]">{opt.desc}</p>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  {scheduleType === "later" && (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <RequiredLabel htmlFor="rcs-sched-date">Date</RequiredLabel>
+                        <Input
+                          id="rcs-sched-date"
+                          type="date"
+                          value={scheduleDate}
+                          onChange={(e) => setScheduleDate(e.target.value)}
+                          className={selectCls}
+                        />
+                        {tried && stepErrors.scheduleDate && (
+                          <ErrorText>{stepErrors.scheduleDate}</ErrorText>
+                        )}
+                      </div>
+                      <div>
+                        <RequiredLabel htmlFor="rcs-sched-time">Time</RequiredLabel>
+                        <Input
+                          id="rcs-sched-time"
+                          type="time"
+                          value={scheduleTime}
+                          onChange={(e) => setScheduleTime(e.target.value)}
+                          className={selectCls}
+                        />
+                        {tried && stepErrors.scheduleTime && (
+                          <ErrorText>{stepErrors.scheduleTime}</ErrorText>
                         )}
                       </div>
                     </div>
-                  </>
-                )}
+                  )}
 
-                {/* STEP 5: REVIEW & LAUNCH */}
-                {step === 5 && (
-                  <>
+                  <hr className="border-[#D2D6DB]" />
+
+                  <div>
+                    <Label className="mb-2 block text-base font-semibold text-black">
+                      On which phone number do you want to test the campaign?
+                    </Label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex">
+                        <Select value={cc} onValueChange={setCc}>
+                          <SelectTrigger className="h-[36px] w-[72px] rounded-r-none border-r-0 border-[#D2D6DB] bg-white text-sm text-black focus-visible:border-primary focus-visible:ring-0">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {COUNTRY_CODES.map((code) => (
+                              <SelectItem key={code} value={code} className="text-sm">
+                                {code}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Input
+                          value={testPhone}
+                          onChange={(e) => setTestPhone(e.target.value)}
+                          placeholder="98765 12123"
+                          className="h-[36px] w-[240px] rounded-l-none border-[#D2D6DB] bg-white text-sm text-black placeholder:text-[#979797] focus-visible:border-primary focus-visible:ring-0"
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-[36px] bg-white px-6"
+                        onClick={handleSendTest}
+                      >
+                        Test Now
+                      </Button>
+                    </div>
+                    <p className="mt-2 flex items-start gap-1.5 text-sm text-[#979797] leading-5">
+                      <Info className="mt-0.5 size-4 shrink-0" />
+                      The following message will be sent just for testing purposes. No credits will be deducted.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* ── STEP 5: REVIEW & LAUNCH (Exact WhatsApp Stacked Rows + Credits Card) ── */}
+              {step === 5 && (
+                <div className="flex flex-col gap-4">
+                  <div className="flex items-start justify-between gap-4 rounded-[10px] bg-white px-5 py-4">
                     <div>
-                      <h1 className="text-xl font-semibold text-foreground">
-                        Review &amp; Launch RCS Campaign
-                      </h1>
-                      <p className="mt-1 text-sm text-neutral-content">
-                        Verify your campaign details and estimated RCS credit usage before sending.
+                      <p className="text-xs font-medium text-[#646464]">Campaign Basics</p>
+                      <p className="mt-1 text-sm font-semibold text-black">{campaignName}</p>
+                      <p className="mt-0.5 text-xs text-[#646464]">
+                        {RCS_FORMAT_LABELS[format]} · {offerType} ·{" "}
+                        {enableSmsFallback ? "SMS Fallback Enabled" : "RCS Only"}
                       </p>
                     </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Edit campaign basics"
+                      className="size-8 shrink-0 rounded-lg border-[#D2D6DB]"
+                      onClick={() => goStep(1)}
+                    >
+                      <Pencil className="size-3.5 text-[#646464]" />
+                    </Button>
+                  </div>
 
-                    <div className="space-y-4">
-                      {/* Summary cards */}
-                      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                        <div className="rounded-xl border border-border bg-card p-4">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold uppercase tracking-wide text-neutral-content">
-                              Campaign
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => goStep(1)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
-                            >
-                              <Pencil className="size-3" /> Edit
-                            </button>
-                          </div>
-                          <p className="mt-1.5 text-sm font-semibold text-foreground">
-                            {campaignName}
-                          </p>
-                          <p className="mt-0.5 text-xs text-neutral-content">
-                            {RCS_FORMAT_LABELS[format]} · {offerType} ·{" "}
-                            {enableSmsFallback ? "SMS Fallback On" : "RCS Only"}
-                          </p>
-                        </div>
+                  <div className="flex items-start justify-between gap-4 rounded-[10px] bg-white px-5 py-4">
+                    <div>
+                      <p className="text-xs font-medium text-[#646464]">Target Audience</p>
+                      <p className="mt-1 text-sm font-semibold tabular-nums text-black">
+                        {audienceCount.toLocaleString("en-IN")} customers
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#646464]">{selectedSegmentNames}</p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Edit audience"
+                      className="size-8 shrink-0 rounded-lg border-[#D2D6DB]"
+                      onClick={() => goStep(3)}
+                    >
+                      <Pencil className="size-3.5 text-[#646464]" />
+                    </Button>
+                  </div>
 
-                        <div className="rounded-xl border border-border bg-card p-4">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold uppercase tracking-wide text-neutral-content">
-                              Audience
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => goStep(3)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
-                            >
-                              <Pencil className="size-3" /> Edit
-                            </button>
-                          </div>
-                          <p className="mt-1.5 text-sm font-semibold tabular-nums text-foreground">
-                            {totalAudience.toLocaleString("en-IN")} customers
-                          </p>
-                          <p className="mt-0.5 truncate text-xs text-neutral-content">
-                            {selectedSegmentNames.join(", ") || "None selected"}
-                          </p>
-                        </div>
+                  <div className="flex items-start justify-between gap-4 rounded-[10px] bg-white px-5 py-4">
+                    <div>
+                      <p className="text-xs font-medium text-[#646464]">Schedule</p>
+                      <p className="mt-1 text-sm font-semibold text-black">
+                        {scheduleType === "now"
+                          ? "Send Immediately"
+                          : `${formatDateLabel(scheduleDate)} at ${formatClockTime(scheduleTime)}`}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#646464]">
+                        {actions.length} suggested action(s) · {quickReplies.length} reply chip(s)
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Edit schedule"
+                      className="size-8 shrink-0 rounded-lg border-[#D2D6DB]"
+                      onClick={() => goStep(4)}
+                    >
+                      <Pencil className="size-3.5 text-[#646464]" />
+                    </Button>
+                  </div>
 
-                        <div className="rounded-xl border border-border bg-card p-4 sm:col-span-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold uppercase tracking-wide text-neutral-content">
-                              Schedule
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => goStep(4)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
-                            >
-                              <Pencil className="size-3" /> Edit
-                            </button>
-                          </div>
-                          <p className="mt-1.5 text-sm font-semibold text-foreground">
-                            {sendMode === "now"
-                              ? "Send immediately upon launch"
-                              : `Scheduled for ${formatShortDate(scheduleDate)} at ${formatClockTime(scheduleTime)}`}
-                          </p>
-                        </div>
+                  {/* Credits Card (exact WhatsApp layout) */}
+                  <div className="rounded-[10px] bg-white px-5 py-4">
+                    <p className="mb-3 text-base font-semibold text-black">Credits</p>
+                    <div className="mb-4 flex items-center justify-between rounded-[8px] bg-[#F1F2F3] px-4 py-3">
+                      <span className="text-sm text-black">Available Credit Balance</span>
+                      <span className="text-base font-semibold tabular-nums text-black">
+                        {availableCredits.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <div className="space-y-2.5 text-sm">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#646464]">
+                          Cost per message ({RCS_FORMAT_LABELS[format]})
+                        </span>
+                        <span className="font-medium tabular-nums text-black">
+                          ₹{pricing.unitCost.toFixed(2)}
+                        </span>
                       </div>
-
-                      {/* Credit Breakdown */}
-                      <div className="rounded-xl border border-border bg-card p-5">
-                        <div className="flex items-center justify-between border-b border-border pb-3">
-                          <h2 className="text-sm font-semibold text-foreground">
-                            RCS Credit Summary
-                          </h2>
-                          <span className="text-xs text-neutral-content">
-                            Available Balance:{" "}
-                            <strong className="tabular-nums text-foreground">
-                              {availableCredits.toLocaleString("en-IN")} credits
-                            </strong>
-                          </span>
-                        </div>
-                        <div className="mt-3 space-y-2 text-sm">
-                          <div className="flex justify-between text-neutral-content">
-                            <span>
-                              {totalAudience.toLocaleString("en-IN")} × ₹{pricing.unitCost.toFixed(2)} ({RCS_FORMAT_LABELS[format]})
-                            </span>
-                            <span className="tabular-nums text-foreground">
-                              ₹{pricing.subtotal.toFixed(2)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between text-neutral-content">
-                            <span>GST (18%)</span>
-                            <span className="tabular-nums text-foreground">
-                              ₹{pricing.totalGst.toFixed(2)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between border-t border-border pt-2.5 text-base font-semibold text-foreground">
-                            <span>Estimated Total</span>
-                            <span className="tabular-nums text-primary">
-                              ₹{pricing.total.toFixed(2)}
-                            </span>
-                          </div>
-                        </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#646464]">GST per message (18%)</span>
+                        <span className="font-medium tabular-nums text-black">
+                          ₹{pricing.gstPerMessage.toFixed(4)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#646464]">Audience</span>
+                        <span className="font-medium tabular-nums text-black">
+                          {audienceCount.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      <hr className="my-3 border-[#EBEDEE]" />
+                      <div className="flex items-center justify-between">
+                        <span className="text-base font-semibold text-black">Total</span>
+                        <span className="text-lg font-bold tabular-nums text-black">
+                          ₹{pricing.total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                        </span>
                       </div>
                     </div>
-                  </>
-                )}
-              </div>
+                    <p className="mt-3 flex items-start gap-1.5 text-xs text-[#646464]">
+                      <Info className="mt-0.5 size-3.5 shrink-0" />
+                      Credits are deducted only for successfully delivered RCS or fallback SMS messages.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Sticky bottom action footer */}
-            <div className="flex h-[68px] shrink-0 items-center justify-between border-t border-border bg-card px-6 lg:px-10">
-              <div className="flex items-center gap-2.5">
-                {step > 1 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="gap-1.5"
-                    onClick={() => goStep(step - 1)}
-                  >
-                    <ArrowLeft className="size-4" />
-                    Back
-                  </Button>
-                )}
-                <Button type="button" variant="ghost" onClick={handleSaveDraft}>
-                  Save as Draft
-                </Button>
-              </div>
-
-              {step < 5 ? (
-                <Button type="button" className="gap-1.5 px-6" onClick={handleNext}>
-                  Continue
-                  <ArrowRight className="size-4" />
+            {/* ─── Pinned Footer Strip (Exact WhatsApp #F1F2F3 bar) ─── */}
+            <div className="flex shrink-0 items-center justify-between bg-[#F1F2F3] px-5 py-3">
+              {step > 1 ? (
+                <Button variant="link" onClick={() => goStep(step - 1)}>
+                  <ArrowLeft className="size-4" /> Back
                 </Button>
               ) : (
-                <Button type="button" className="gap-1.5 px-6" onClick={handleLaunch}>
-                  Launch RCS Campaign
-                  <ArrowRight className="size-4" />
-                </Button>
+                <span />
               )}
+              <div className="flex items-center gap-3">
+                <Button
+                  type="button"
+                  variant={step === STEPS.length ? "outline" : "secondary"}
+                  className="px-6"
+                  onClick={handleSaveDraft}
+                >
+                  Save as Draft
+                </Button>
+                <Button type="button" className="gap-2 px-6" onClick={handleNext}>
+                  {step === STEPS.length ? "Launch Campaign" : "Next"}
+                  {step !== STEPS.length && <ArrowRight className="size-4" />}
+                </Button>
+              </div>
             </div>
           </div>
 
-          {/* Right: Live RCS Phone Preview */}
-          <div className="hidden lg:flex w-[400px] shrink-0 flex-col items-center justify-center border-l border-border bg-card px-4 py-4">
-            <div className="mb-3 flex items-center gap-1 rounded-full border border-border bg-neutral-background p-1">
+          {/* ─── Right Panel: Live RCS / SMS Phone Preview ─── */}
+          <div className="hidden xl:flex flex-1 h-full min-w-0 flex-col items-center justify-between overflow-hidden py-1">
+            {/* Subtle RCS/SMS mode switcher */}
+            <div className="flex items-center gap-1 rounded-full border border-[#D2D6DB] bg-[#F9FAFB] p-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setPreviewMode("rcs")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                   previewMode === "rcs"
                     ? "bg-primary text-primary-foreground"
-                    : "text-neutral-content hover:text-foreground"
+                    : "text-[#646464] hover:text-black"
                 }`}
               >
                 <Smartphone className="size-3.5" />
@@ -1181,23 +1467,26 @@ export default function CreateRcsOneTimeCampaign() {
               <button
                 type="button"
                 onClick={() => setPreviewMode("sms")}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                   previewMode === "sms"
                     ? "bg-primary text-primary-foreground"
-                    : "text-neutral-content hover:text-foreground"
+                    : "text-[#646464] hover:text-black"
                 }`}
               >
                 SMS Fallback
               </button>
             </div>
 
-            <div className="flex h-[540px] w-[270px] items-center justify-center overflow-hidden">
-              <div className="scale-[0.72] origin-center">
+            <div className="flex flex-1 min-h-0 w-full items-center justify-center overflow-hidden">
+              <div className="scale-[0.68] 2xl:scale-[0.76] origin-center">
                 <RcsPhonePreview
                   brandName={restaurantName || "Sajivan Kitchen"}
                   format={format}
+                  orientation={orientation}
+                  thumbnailAlignment={thumbnailAlignment}
+                  carouselCardWidth={carouselCardWidth}
                   cardTitle={cardTitle}
-                  body={renderedBody}
+                  body={resolvedBody}
                   media={format === "rich_card" ? media : null}
                   carouselCards={carouselCards}
                   actions={actions}
@@ -1212,15 +1501,12 @@ export default function CreateRcsOneTimeCampaign() {
         </div>
       )}
 
+      {/* WhatsApp-parity Custom Audience Drawer */}
       <ChangeAudienceDrawer
-        open={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        initial={customSegment}
-        onSave={(seg) => {
-          setCustomSegment(seg)
-          setSelectedSegments((prev) => (prev.includes(seg.id) ? prev : [seg.id, ...prev]))
-          toast.success(`Custom segment "${seg.title}" added.`)
-        }}
+        open={audienceDrawerOpen}
+        onOpenChange={setAudienceDrawerOpen}
+        initial={customAudience}
+        onSave={handleSaveCustomAudience}
       />
     </div>
   )

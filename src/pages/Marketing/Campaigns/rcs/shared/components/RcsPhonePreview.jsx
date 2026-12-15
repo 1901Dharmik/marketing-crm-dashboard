@@ -3,11 +3,14 @@ import {
   ArrowLeft,
   BadgeCheck,
   Calendar,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   ExternalLink,
   Image as ImageIcon,
   MapPin,
+  MessageSquare,
   MoreVertical,
   Phone,
   Plus,
@@ -19,8 +22,8 @@ import { formatRcsTextToHtml } from "../rcsUtils"
 
 const MEDIA_HEIGHT = {
   short: "h-[88px]",
-  medium: "h-[120px]",
-  tall: "h-[154px]",
+  medium: "h-[124px]",
+  tall: "h-[164px]",
 }
 
 const ACTION_ICONS = {
@@ -28,6 +31,8 @@ const ACTION_ICONS = {
   dial: Phone,
   location: MapPin,
   calendar: Calendar,
+  copy: Copy,
+  reply: MessageSquare,
 }
 
 function FormattedBody({ body = "", variables = [] }) {
@@ -79,6 +84,9 @@ function LaunchSeal() {
 export default function RcsPhonePreview({
   brandName = "Sajivan Kitchen",
   format = "rich_card",
+  orientation = "vertical",
+  thumbnailAlignment = "left",
+  carouselCardWidth = "medium",
   cardTitle = "",
   body = "",
   variables = [],
@@ -92,24 +100,34 @@ export default function RcsPhonePreview({
   step = 3,
 }) {
   const [carouselIdx, setCarouselIdx] = useState(0)
+  const [copiedId, setCopiedId] = useState(null)
   const hasContent = Boolean(String(body ?? "").trim() || String(cardTitle ?? "").trim())
   const showMessage = step >= 1 && hasContent
   const mediaHeightClass = MEDIA_HEIGHT[media?.height] || MEDIA_HEIGHT.medium
+  const mediaFitClass = media?.fit === "contain" ? "object-contain bg-secondary" : "object-cover"
 
-  const safeCards = carouselCards.length > 0
-    ? carouselCards
-    : [
-        {
-          id: "default-1",
-          title: cardTitle || "Featured Rich Card",
-          description: body || "Add carousel items to preview swipeable RCS cards.",
-          image: media?.url || "/whatsapp/postformat.png",
-          actionLabel: actions[0]?.label || "Explore Now",
-        },
-      ]
+  const safeCards =
+    carouselCards.length > 0
+      ? carouselCards
+      : [
+          {
+            id: "default-1",
+            title: cardTitle || "Featured Rich Card",
+            description: body || "Add carousel items to preview swipeable RCS cards.",
+            image: media?.url || "/whatsapp/postformat.png",
+            actionLabel: actions[0]?.label || "Explore Now",
+          },
+        ]
 
   const clampedIdx = Math.min(carouselIdx, safeCards.length - 1)
   const activeCard = safeCards[clampedIdx]
+
+  const handleActionClick = (act) => {
+    if (act.type === "copy") {
+      setCopiedId(act.id || act.label)
+      setTimeout(() => setCopiedId(null), 1500)
+    }
+  }
 
   return (
     <div className="flex items-center justify-center w-full h-full">
@@ -207,40 +225,49 @@ export default function RcsPhonePreview({
                           </div>
                         )}
                         {/* Active Carousel Card */}
-                        <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
-                          <div className="relative h-[126px] w-full bg-secondary">
-                            {activeCard?.image ? (
-                              <img
-                                src={activeCard.image}
-                                alt={activeCard.title || "Carousel item"}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center text-neutral-sub-content">
-                                <ImageIcon className="size-6" />
-                              </div>
-                            )}
-                            {safeCards.length > 1 && (
-                              <div className="absolute right-2 top-2 rounded-md bg-black/65 px-2 py-0.5 text-[10px] font-medium tabular-nums text-white">
-                                {clampedIdx + 1} / {safeCards.length}
-                              </div>
-                            )}
-                          </div>
-                          <div className="p-3">
-                            <p className="text-[13px] font-semibold text-foreground leading-snug">
-                              {activeCard?.title || "Carousel Card"}
-                            </p>
-                            <p className="mt-1 text-[11.5px] leading-[16px] text-neutral-content">
-                              {activeCard?.description || ""}
-                            </p>
-                          </div>
-                          {activeCard?.actionLabel && (
-                            <div className="border-t border-border px-3 py-2 text-center">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
-                                <ExternalLink className="size-3.5" />
-                                {activeCard.actionLabel}
-                              </span>
+                        <div className="flex items-stretch gap-2 overflow-hidden">
+                          <div
+                            className={`${
+                              carouselCardWidth === "small" ? "w-[228px]" : "w-[266px]"
+                            } shrink-0 overflow-hidden rounded-2xl border border-border bg-white shadow-sm transition-all`}
+                          >
+                            <div className={`relative w-full bg-secondary ${mediaHeightClass}`}>
+                              {activeCard?.image ? (
+                                <img
+                                  src={activeCard.image}
+                                  alt={activeCard.title || "Carousel item"}
+                                  className={`h-full w-full ${mediaFitClass}`}
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center text-neutral-sub-content">
+                                  <ImageIcon className="size-6" />
+                                </div>
+                              )}
+                              {safeCards.length > 1 && (
+                                <div className="absolute right-2 top-2 rounded-md bg-black/65 px-2 py-0.5 text-[10px] font-medium tabular-nums text-white">
+                                  {clampedIdx + 1} / {safeCards.length}
+                                </div>
+                              )}
                             </div>
+                            <div className="p-3">
+                              <p className="text-[13px] font-semibold text-foreground leading-snug">
+                                {activeCard?.title || "Carousel Card"}
+                              </p>
+                              <p className="mt-1 text-[11.5px] leading-[16px] text-neutral-content">
+                                {activeCard?.description || ""}
+                              </p>
+                            </div>
+                            {activeCard?.actionLabel && (
+                              <div className="border-t border-border px-3 py-2 text-center">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+                                  <ExternalLink className="size-3.5" />
+                                  {activeCard.actionLabel}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                          {safeCards.length > 1 && (
+                            <div className="w-8 shrink-0 rounded-l-2xl border border-r-0 border-border bg-white/75 opacity-60" />
                           )}
                         </div>
 
@@ -252,18 +279,18 @@ export default function RcsPhonePreview({
                               onClick={() =>
                                 setCarouselIdx((i) => (i - 1 + safeCards.length) % safeCards.length)
                               }
-                              className="flex size-6 items-center justify-center rounded-full border border-border bg-white text-foreground hover:bg-muted"
+                              className="flex size-6 items-center justify-center rounded-full border border-border bg-white text-foreground hover:bg-muted cursor-pointer"
                             >
                               <ChevronLeft className="size-3.5" />
                             </button>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1">
                               {safeCards.map((c, idx) => (
                                 <button
                                   key={c.id || idx}
                                   type="button"
                                   aria-label={`View card ${idx + 1}`}
                                   onClick={() => setCarouselIdx(idx)}
-                                  className={`h-1.5 rounded-full transition-all ${
+                                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
                                     idx === clampedIdx
                                       ? "w-4 bg-primary"
                                       : "w-1.5 bg-neutral-disabled"
@@ -275,15 +302,77 @@ export default function RcsPhonePreview({
                               type="button"
                               aria-label="Next carousel card"
                               onClick={() => setCarouselIdx((i) => (i + 1) % safeCards.length)}
-                              className="flex size-6 items-center justify-center rounded-full border border-border bg-white text-foreground hover:bg-muted"
+                              className="flex size-6 items-center justify-center rounded-full border border-border bg-white text-foreground hover:bg-muted cursor-pointer"
                             >
                               <ChevronRight className="size-3.5" />
                             </button>
                           </div>
                         )}
                       </div>
+                    ) : orientation === "horizontal" ? (
+                      /* Horizontal Standalone RCS Rich Card */
+                      <div className="w-[292px] overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+                        <div
+                          className={`flex items-stretch ${
+                            thumbnailAlignment === "right" ? "flex-row-reverse" : "flex-row"
+                          }`}
+                        >
+                          {media?.url && (
+                            <div className="w-[104px] shrink-0 overflow-hidden bg-secondary">
+                              {media.type === "video" ? (
+                                <video
+                                  src={media.url}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <img
+                                  src={media.url}
+                                  alt={cardTitle || "RCS Rich Card media"}
+                                  className={`h-full w-full ${mediaFitClass}`}
+                                />
+                              )}
+                            </div>
+                          )}
+                          <div className="flex-1 min-w-0 p-2.5 space-y-1">
+                            {cardTitle && (
+                              <p className="text-[12.5px] font-semibold text-foreground leading-tight line-clamp-2">
+                                {cardTitle}
+                              </p>
+                            )}
+                            <div className="line-clamp-4">
+                              <FormattedBody body={body} variables={variables} />
+                            </div>
+                          </div>
+                        </div>
+
+                        {actions.length > 0 && (
+                          <div className="divide-y divide-border border-t border-border">
+                            {actions.map((act) => {
+                              const Icon = ACTION_ICONS[act.type] || ExternalLink
+                              const isCopied = copiedId === (act.id || act.label)
+                              return (
+                                <button
+                                  key={act.id || act.label}
+                                  type="button"
+                                  onClick={() => handleActionClick(act)}
+                                  className="flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary-light/40 transition-colors cursor-pointer"
+                                >
+                                  {isCopied ? (
+                                    <Check className="size-3.5 shrink-0 text-success-content" />
+                                  ) : (
+                                    <Icon className="size-3.5 shrink-0" />
+                                  )}
+                                  <span className="truncate">
+                                    {isCopied ? "Copied!" : act.label || "Action"}
+                                  </span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
                     ) : (
-                      /* Standalone RCS Rich Card */
+                      /* Vertical Standalone RCS Rich Card */
                       <div className="w-[276px] overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
                         {media?.url && (
                           <div className={`w-full overflow-hidden bg-secondary ${mediaHeightClass}`}>
@@ -296,7 +385,7 @@ export default function RcsPhonePreview({
                               <img
                                 src={media.url}
                                 alt={cardTitle || "RCS Rich Card media"}
-                                className="h-full w-full object-cover"
+                                className={`h-full w-full ${mediaFitClass}`}
                               />
                             )}
                           </div>
@@ -314,14 +403,23 @@ export default function RcsPhonePreview({
                           <div className="divide-y divide-border border-t border-border">
                             {actions.map((act) => {
                               const Icon = ACTION_ICONS[act.type] || ExternalLink
+                              const isCopied = copiedId === (act.id || act.label)
                               return (
-                                <div
+                                <button
                                   key={act.id || act.label}
-                                  className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-primary"
+                                  type="button"
+                                  onClick={() => handleActionClick(act)}
+                                  className="flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary-light/40 transition-colors cursor-pointer"
                                 >
-                                  <Icon className="size-3.5 shrink-0" />
-                                  <span className="truncate">{act.label || "Action"}</span>
-                                </div>
+                                  {isCopied ? (
+                                    <Check className="size-3.5 shrink-0 text-success-content" />
+                                  ) : (
+                                    <Icon className="size-3.5 shrink-0" />
+                                  )}
+                                  <span className="truncate">
+                                    {isCopied ? "Copied!" : act.label || "Action"}
+                                  </span>
+                                </button>
                               )
                             })}
                           </div>

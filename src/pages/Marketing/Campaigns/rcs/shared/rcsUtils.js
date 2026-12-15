@@ -11,6 +11,21 @@ export const RCS_RATES = {
 
 export const RCS_GST_RATE = 0.18
 
+/**
+ * Official Google RCS Business Messaging (RBM) payload limits.
+ */
+export const RCS_LIMITS = {
+  textBody: 3072,
+  cardTitle: 200,
+  cardDescription: 2000,
+  chipLabel: 25,
+  copyText: 1024,
+  maxCardActions: 4,
+  maxChips: 11,
+  minCarouselCards: 2,
+  maxCarouselCards: 10,
+}
+
 const maskVariables = (text) => {
   const variables = []
   const masked = String(text ?? "").replace(/\{\{[^}]*\}\}/g, (token) => {
@@ -78,7 +93,7 @@ export const renderRcsMessage = (body = "", variables = [], namedValues = {}) =>
 /**
  * Validates RCS template body rules before submission.
  */
-export const validateRcsTemplateBody = (body = "", maxChars = 2000) => {
+export const validateRcsTemplateBody = (body = "", maxChars = RCS_LIMITS.cardDescription) => {
   const trimmed = String(body ?? "").trim()
   if (!trimmed) {
     return { valid: false, error: "Message body cannot be empty." }
@@ -86,7 +101,7 @@ export const validateRcsTemplateBody = (body = "", maxChars = 2000) => {
   if (trimmed.length > maxChars) {
     return {
       valid: false,
-      error: `Message body exceeds the ${maxChars} character RCS limit.`,
+      error: `Message body exceeds the ${maxChars.toLocaleString("en-IN")} character RBM limit.`,
     }
   }
   const startsWithVar = /^\s*\{\{\d+\}\}/.test(trimmed)
@@ -101,6 +116,71 @@ export const validateRcsTemplateBody = (body = "", maxChars = 2000) => {
     return { valid: false, error: "Variables cannot be placed at the end of the message body." }
   }
   return { valid: true, error: "" }
+}
+
+/**
+ * Validates full Google RBM template specification compliance.
+ */
+export const validateRcsTemplateSpec = (template = {}) => {
+  const issues = []
+  const format = template.format || "rich_card"
+  const bodyLimit = format === "text" ? RCS_LIMITS.textBody : RCS_LIMITS.cardDescription
+
+  if (!String(template.name ?? "").trim()) {
+    issues.push("Template name is required.")
+  }
+
+  const bodyCheck = validateRcsTemplateBody(template.body, bodyLimit)
+  if (!bodyCheck.valid) {
+    issues.push(bodyCheck.error)
+  }
+
+  if (format !== "text" && String(template.cardTitle ?? "").length > RCS_LIMITS.cardTitle) {
+    issues.push(`Card title cannot exceed ${RCS_LIMITS.cardTitle} characters.`)
+  }
+
+  if (format === "carousel") {
+    const cards = Array.isArray(template.carouselCards) ? template.carouselCards : []
+    if (cards.length < RCS_LIMITS.minCarouselCards || cards.length > RCS_LIMITS.maxCarouselCards) {
+      issues.push(
+        `Rich Carousel requires between ${RCS_LIMITS.minCarouselCards} and ${RCS_LIMITS.maxCarouselCards} cards.`
+      )
+    }
+  }
+
+  const actions = Array.isArray(template.actions) ? template.actions : []
+  if (actions.length > RCS_LIMITS.maxCardActions) {
+    issues.push(`Maximum ${RCS_LIMITS.maxCardActions} suggested actions per card allowed.`)
+  }
+  actions.forEach((act, idx) => {
+    if (String(act.label ?? "").length > RCS_LIMITS.chipLabel) {
+      issues.push(
+        `Action ${idx + 1} label exceeds Google RBM's ${RCS_LIMITS.chipLabel}-character limit.`
+      )
+    }
+    if (act.type === "copy" && String(act.value ?? "").length > RCS_LIMITS.copyText) {
+      issues.push(
+        `Action ${idx + 1} copy text exceeds ${RCS_LIMITS.copyText} characters.`
+      )
+    }
+  })
+
+  const chips = Array.isArray(template.quickReplies) ? template.quickReplies : []
+  if (chips.length > RCS_LIMITS.maxChips) {
+    issues.push(`Maximum ${RCS_LIMITS.maxChips} suggested reply chips allowed per message.`)
+  }
+  chips.forEach((chip, idx) => {
+    if (String(chip ?? "").length > RCS_LIMITS.chipLabel) {
+      issues.push(
+        `Reply chip ${idx + 1} exceeds Google RBM's ${RCS_LIMITS.chipLabel}-character limit.`
+      )
+    }
+  })
+
+  return {
+    valid: issues.length === 0,
+    issues,
+  }
 }
 
 /**

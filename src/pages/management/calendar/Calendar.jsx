@@ -1,585 +1,642 @@
-import { useState, useRef, useMemo, useEffect } from "react";
-import { format } from "date-fns";
-import { useNavigate } from "react-router";
-import FullCalendar from "@fullcalendar/react";
-import dayGridPlugin from "@fullcalendar/daygrid";
-import interactionPlugin from "@fullcalendar/interaction";
+import { useMemo, useState } from "react"
+import { format } from "date-fns"
+import { useNavigate } from "react-router"
+import { toast } from "sonner"
 import {
+  Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
-  Plus,
-  Calendar as CalendarIcon,
   CircleCheck,
   Clock,
-} from "lucide-react";
-import "./Calendar.css";
-import CalendarSidebar from "./CalendarSidebar";
-import Dropdown from "@/components/shared/Dropdown";
-import { useIndianHolidays } from "@/services/holidays";
-import { GoogleCalendarLogo } from "@/icons/icons"
+  Mail,
+  MessageSquare,
+  Plus,
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import Dropdown from "@/components/shared/Dropdown"
+import { useIndianHolidays } from "@/services/holidays"
+import CalendarSidebar from "./CalendarSidebar"
+import { useCalendarStore } from "./useCalendarStore"
+import {
+  buildMonthGridDays,
+  buildWeekGridDays,
+  CALENDAR_CHANNELS,
+  calculateVisibleBudget,
+  filterCalendarEvents,
+  formatPeriodLabel,
+  stepCalendarDate,
+  summarizeDateEvents,
+  toDateKey,
+  WEEKDAY_NAMES,
+} from "./calendarUtils"
 
-// DUMMY IMPLEMENTATIONS FOR NOW
-const getAdProviderLogo = (name, size = 14) => {
-  const normalizedName = name?.toLowerCase() || "";
-  if (normalizedName.includes("google")) {
-    return <span className="icon-[logos--google-ads]" style={{ fontSize: size }} />;
-  }
-  if (normalizedName.includes("meta") || normalizedName.includes("facebook")) {
-    return <span className="icon-[logos--meta-icon]" style={{ fontSize: size }} />;
-  }
-  return <div className="bg-primary rounded-full" style={{ width: size, height: size }} />;
-};
-const useCalendar = () => ({
-  events: [],
-  isLoadingEvents: false,
-  setCurrentMonth: () => { },
-  setSelectedChannel: () => { },
-  removeEvent: () => { }
-});
-const getGoogleCalendarAuthUrl = async () => ({ data: { url: "" } });
-const syncGoogleCalendarEvents = async () => { };
-const ToastError = (msg) => console.error(msg);
-import CalendarSkeleton from "./CalendarSkeleton";
-import Cookies from "js-cookie";
+const VIEW_OPTIONS = ["Month-wise", "Week-wise"]
+const CREATE_OPTIONS = [
+  "Quick Schedule Event",
+  "RCS Campaign",
+  "WhatsApp Campaign",
+  "Email Campaign",
+]
 
-const Calendar = () => {
-  const navigate = useNavigate();
-  const calendarRef = useRef(null);
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedChannel, setSelectedChannel] = useState("All Channels");
-  const [showSidebar, setShowSidebar] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(null);
-  const [isSyncingGoogle, setIsSyncingGoogle] = useState(false);
-  const userId = Cookies.get("userid");
-
-  const { data: holidays = [] } = useIndianHolidays(currentDate.getFullYear());
-
-  useEffect(() => {
-    const checkOutlet = () => {
-      const outletId = sessionStorage.getItem("current_outlet_id");
-      if (outletId === "0") {
-        navigate("/performance", { replace: true });
-      }
-    };
-    checkOutlet();
-    const handleStorageChange = (event) => {
-      if (event.key === "outlet_id") {
-        checkOutlet();
-      }
-    };
-    window.addEventListener("storage", handleStorageChange);
-    const interval = setInterval(checkOutlet, 500);
-    return () => {
-      window.removeEventListener("storage", handleStorageChange);
-      clearInterval(interval);
-    };
-  }, [navigate]);
-
-  const {
-    events,
-    isLoadingEvents,
-    setCurrentMonth: setHookCurrentMonth,
-    setSelectedChannel: setHookSelectedChannel,
-    removeEvent,
-  } = useCalendar();
-
-  const viewOptions = ["Month-wise"];
-  const channelOptions = [
-    "All Channels",
-    "Meta",
-    "Swiggy Dineout",
-    "District by Zomato",
-    "WhatsApp",
-    "Zomato",
-  ];
-  const createOptions = ["Ad", "Campaign"];
-
-  const today = new Date();
-
-  // Handle date navigation
-  const handlePrev = () => {
-    const calendarApi = calendarRef.current.getApi();
-    calendarApi.prev();
-    const newDate = calendarApi.getDate();
-    setCurrentDate(newDate);
-    setHookCurrentMonth(format(newDate, "yyyy-MM-dd"));
-  };
-
-  const handleNext = () => {
-    const calendarApi = calendarRef.current.getApi();
-    calendarApi.next();
-    const newDate = calendarApi.getDate();
-    setCurrentDate(newDate);
-    setHookCurrentMonth(format(newDate, "yyyy-MM-dd"));
-  };
-
-  const handleToday = () => {
-    const calendarApi = calendarRef.current.getApi();
-    calendarApi.today();
-    const newDate = new Date();
-    setCurrentDate(newDate);
-    setHookCurrentMonth(format(newDate, "yyyy-MM-dd"));
-  };
-
-  // Handle date click to open sidebar
-  const handleDateClick = (info) => {
-    setSelectedDate(info.dateStr);
-    setShowSidebar(true);
-  };
-
-  // Map UI channel selection to API format
-  const mapChannelToApi = (channel) => {
-    const channelMap = {
-      "All Channels": "all_channels",
-      Meta: "meta",
-      Zomato: "zomato",
-      "Swiggy Dineout": "swiggy_dineout",
-      "District by Zomato": "district_by_zomato",
-      WhatsApp: "whatsapp",
-    };
-    return channelMap[channel] || "all_channels";
-  };
-
-  // Handle channel selection
-  const handleChannelSelect = (channel) => {
-    setSelectedChannel(channel);
-    setHookSelectedChannel(mapChannelToApi(channel));
-  };
-
-  // Filter events by selected channel
-  const filteredEvents = useMemo(() => {
-    return events.filter((event) => {
-      if (selectedChannel === "All Channels") return true;
-      if (selectedChannel === "WhatsApp") {
-        return event.eventType === "campaign";
-      }
-      return (
-        event.channels &&
-        event.channels.some(
-          (ch) =>
-            ch.toLowerCase() === selectedChannel.toLowerCase() ||
-            (selectedChannel === "Meta" && ch.toLowerCase().includes("meta"))
-        )
-      );
-    });
-  }, [events, selectedChannel]);
-
-  const monthlyBudget = useMemo(() => {
-    return filteredEvents.reduce((total, event) => {
-      return total + (event.amount || event.budget || 0);
-    }, 0);
-  }, [filteredEvents]);
-
-  // Get events for a specific date
-  const getDateEvents = (dateStr) => {
-    return filteredEvents.filter((e) => e.date === dateStr);
-  };
-
-  // Get date summary with proper status determination
-  const getDateSummary = (dateStr) => {
-    const dateEvents = getDateEvents(dateStr);
-
-    // Separate ads and campaigns from events
-    const adsEvents = dateEvents.filter(
-      (e) => e.eventType === "ads" || !e.eventType
-    );
-    const campaignEvents = dateEvents.filter((e) => e.eventType === "campaign");
-
-    const todayStr = format(today, "yyyy-MM-dd");
-    const isPast = dateStr < todayStr;
-    const isToday = dateStr === todayStr;
-    const isFuture = dateStr > todayStr;
-
-    // Filter ads by actual event type
-    const completedEvents = adsEvents.filter((e) => e.type === "completed");
-    const runningEvents = adsEvents.filter((e) => e.type === "running");
-    const scheduledEvents = adsEvents.filter((e) => e.type === "scheduled");
-
-    // Campaign status counts (from both API and sample data)
-    const allCampaigns = [...campaignEvents];
-    const completedCampaigns = allCampaigns.filter(
-      (c) => String(c.status || c.type || "").toLowerCase() === "completed"
-    );
-    const runningCampaigns = allCampaigns.filter(
-      (c) => String(c.status || c.type || "").toLowerCase() === "running"
-    );
-    const scheduledCampaigns = allCampaigns.filter(
-      (c) => String(c.status || c.type || "").toLowerCase() === "scheduled"
-    );
-    const automatedCampaigns = allCampaigns.filter(
-      (c) =>
-        String(c.status || c.type || "").toLowerCase() === "automated campaign"
-    );
-
-    // Get all unique channels from ads only (not campaigns)
-    const allChannels = new Set();
-    [...completedEvents, ...runningEvents, ...scheduledEvents].forEach((e) => {
-      if (e.channels) {
-        e.channels.forEach((ch) => allChannels.add(ch));
-      }
-    });
-
-    // Add WhatsApp icon if there are campaigns from API
-    if (campaignEvents.length > 0) {
-      allChannels.add("WhatsApp");
-    }
-
-    return {
-      isPast,
-      isToday,
-      isFuture,
-      completed: completedEvents.length + completedCampaigns.length,
-      running: runningEvents.length,
-      scheduled: scheduledEvents.length + scheduledCampaigns.length,
-      channels: Array.from(allChannels),
-      hasEvents: dateEvents.length > 0,
-      campaigns: {
-        total: allCampaigns.length,
-        completed: completedCampaigns.length,
-        running: runningCampaigns.length,
-        scheduled: scheduledCampaigns.length,
-        automated: automatedCampaigns.length,
-      },
-    };
-  };
-
-  // Normalize channel name for logo display
-  const normalizeChannelName = (channel) => {
-    if (!channel) return channel;
-    const normalized = channel.toLowerCase();
-
-    if (
-      normalized.includes("meta") ||
-      normalized.includes("facebook") ||
-      normalized.includes("instagram")
-    ) {
-      return "Meta (Facebook & Instagram)";
-    }
-
-    const channelMap = {
-      "google ads": "Google Ads",
-      zomato: "Zomato",
-      "swiggy dineout": "Swiggy Dineout",
-      "district by zomato": "District by Zomato",
-      whatsapp: "WhatsApp",
-    };
-
-    return channelMap[normalized] || channel;
-  };
-
-  const openGoogleAuthPopup = async () => {
-    const { data } = await getGoogleCalendarAuthUrl();
-
-    if (data?.alreadyConnected) {
-      return true;
-    }
-
-    const popup = window.open(
-      data.url,
-      "googleCalendarAuth",
-      "width=500,height=600"
-    );
-
-    if (!popup) {
-      ToastError("Popup blocked. Please allow popups.");
-      return false;
-    }
-
-    return new Promise((resolve) => {
-      let resolved = false;
-
-      const messageListener = (event) => {
-        if (event.data?.type === "GOOGLE_CALENDAR_AUTH") {
-          resolved = true;
-          cleanup();
-
-          if (event.data.status === "success") {
-            resolve(true);
-          } else {
-            resolve(false);
-          }
-        }
-      };
-
-      const cleanup = () => {
-        window.removeEventListener("message", messageListener);
-        clearInterval(timer);
-      };
-
-      window.addEventListener("message", messageListener);
-
-      const timer = setInterval(() => {
-        if (popup.closed && !resolved) {
-          cleanup();
-          resolve(false);
-        }
-      }, 500);
-    });
-  };
-
-  // Sync with Google Calendar
-  const handleSyncGoogleCalendar = async () => {
-    try {
-      setIsSyncingGoogle(true);
-      const authorized = await openGoogleAuthPopup();
-      if (!authorized) return;
-
-      await syncGoogleCalendarEvents();
-    } catch (error) {
-      console.error("Error syncing with Google Calendar:", error);
-    } finally {
-      setIsSyncingGoogle(false);
-    }
-  };
-
-  // Handle create dropdown option selection
-  const handleCreateOption = (option) => {
-    if (option === "Ad") {
-      navigate("/ads");
-    } else if (option === "Campaign") {
-      navigate("/campaigns");
-    }
-  };
-
-  const calendarKey = useMemo(() => {
-    return `${format(currentDate, "yyyy-MM")}-${events.length
-      }-${selectedChannel}`;
-  }, [currentDate, events.length, selectedChannel]);
-
-  // Custom day cell content renderer
-  const renderDayCellContent = (info) => {
-    const dateStr = format(info.date, "yyyy-MM-dd");
-    const summary = getDateSummary(dateStr);
-    const canAdd = summary.isToday || summary.isFuture;
-    const hasNoEvents = !summary.hasEvents;
-    const showCenteredPlus = canAdd && hasNoEvents;
-    const holiday = holidays.find(h => h.date === dateStr);
-
+function ChannelChip({ channel }) {
+  const norm = String(channel || "").toLowerCase()
+  if (norm.includes("rcs")) {
     return (
-      <div className={`fc-daygrid-day-custom ${holiday ? 'bg-green-50' : ''}`}>
-        <div className="calendar-day-header">
-          <span
-            className={`calendar-day-number ${summary.isToday ? "today-number" : ""
-              }`}
-          >
-            {info.dayNumberText}
-          </span>
-          {canAdd && !showCenteredPlus && (
-            <button
-              className="calendar-add-button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setSelectedDate(dateStr);
-                setShowSidebar(true);
-              }}
-            >
-              <Plus size={16} />
-            </button>
-          )}
-        </div>
+      <span
+        title="RCS"
+        className="inline-flex size-5 items-center justify-center rounded-md bg-primary-light text-primary"
+      >
+        <MessageSquare className="size-3" />
+      </span>
+    )
+  }
+  if (norm.includes("whatsapp")) {
+    return (
+      <span
+        title="WhatsApp"
+        className="inline-flex size-5 items-center justify-center rounded-md bg-[#ECFDF3]"
+      >
+        <span className="icon-[logos--whatsapp-icon] text-xs" />
+      </span>
+    )
+  }
+  if (norm.includes("email")) {
+    return (
+      <span
+        title="Email"
+        className="inline-flex size-5 items-center justify-center rounded-md bg-[#F4F3FF] text-[#5925DC]"
+      >
+        <Mail className="size-3" />
+      </span>
+    )
+  }
+  if (norm.includes("google")) {
+    return (
+      <span
+        title="Google Ads"
+        className="inline-flex size-5 items-center justify-center rounded-md bg-secondary"
+      >
+        <span className="icon-[logos--google-ads] text-xs" />
+      </span>
+    )
+  }
+  if (norm.includes("meta") || norm.includes("facebook")) {
+    return (
+      <span
+        title="Meta Ads"
+        className="inline-flex size-5 items-center justify-center rounded-md bg-[#EFF8FF]"
+      >
+        <span className="icon-[logos--meta-icon] text-xs" />
+      </span>
+    )
+  }
+  if (norm.includes("zomato")) {
+    return (
+      <span
+        title="Zomato"
+        className="inline-flex size-5 items-center justify-center rounded-md bg-[#E23744] text-[9px] font-bold text-white"
+      >
+        Z
+      </span>
+    )
+  }
+  if (norm.includes("swiggy")) {
+    return (
+      <span
+        title="Swiggy Dineout"
+        className="inline-flex size-5 items-center justify-center rounded-md bg-[#FC8019] text-[9px] font-bold text-white"
+      >
+        S
+      </span>
+    )
+  }
+  return (
+    <span
+      title={channel}
+      className="inline-flex size-5 items-center justify-center rounded-md bg-primary text-[9px] font-bold text-white"
+    >
+      {String(channel || "?").slice(0, 1).toUpperCase()}
+    </span>
+  )
+}
 
-        <div className="calendar-day-content">
-          {showCenteredPlus ? (
-            <div className="calendar-centered-plus">
-              <button
-                className="calendar-centered-plus-button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedDate(dateStr);
-                  setShowSidebar(true);
-                }}
-              >
-                <Plus size={16} />
-              </button>
-            </div>
-          ) : (
-            <>
-              {/* Show "X Completed" badge in green for completed ads */}
-              {summary.completed > 0 && (
-                <div
-                  className="calendar-action-badge leads-badge"
-                  style={{ display: "flex", alignItems: "center", gap: "4px" }}
-                >
-                  <CircleCheck size={12} style={{ flexShrink: 0 }} />
-                  <span>{summary.completed} Completed</span>
-                </div>
-              )}
+export default function Calendar() {
+  const navigate = useNavigate()
+  const { events, addEvent, removeEvent } = useCalendarStore()
 
-              {/* Show "X Running" badge for running ads (regardless of date) */}
-              {summary.running > 0 && (
-                <div className="calendar-action-badge running-badge">
-                  <Clock size={12} />
-                  {summary.running} Running
-                </div>
-              )}
+  const [currentDate, setCurrentDate] = useState(() => new Date())
+  const [viewMode, setViewMode] = useState("Month-wise")
+  const [selectedChannel, setSelectedChannel] = useState("All Channels")
+  const [showSidebar, setShowSidebar] = useState(false)
+  const [selectedDate, setSelectedDate] = useState(null)
 
-              {/* Show "X Scheduled" badge for scheduled ads (regardless of date) */}
-              {summary.scheduled > 0 && (
-                <div className="calendar-action-badge scheduled-badge">
-                  <CalendarIcon size={12} />
-                  {summary.scheduled} Scheduled
-                </div>
-              )}
+  const [scheduleOpen, setScheduleOpen] = useState(false)
+  const [draft, setDraft] = useState({
+    title: "",
+    date: toDateKey(new Date()),
+    eventType: "campaign",
+    channel: "RCS",
+    type: "scheduled",
+    amount: "1500",
+    messages_sent: "2500",
+  })
 
-              {/* Channel icons at the bottom */}
-              {summary.channels.length > 0 && (
-                <div className="calendar-channels">
-                  {summary.channels.map((channel, idx) => (
-                    <div key={idx} className="calendar-channel-icon">
-                      {getAdProviderLogo(normalizeChannelName(channel), 14)}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
+  const { data: holidays = [] } = useIndianHolidays(currentDate.getFullYear())
 
-          {holiday && (
-            <div className="mt-auto pt-1 w-full">
-              <span className="text-[10px] bg-green-500 text-white px-1.5 py-0.5 rounded truncate font-medium block text-center">
-                {holiday.title}
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  };
+  const todayStr = toDateKey(new Date())
 
+  const filteredEvents = useMemo(
+    () => filterCalendarEvents(events, selectedChannel),
+    [events, selectedChannel]
+  )
 
+  const visibleBudget = useMemo(
+    () => calculateVisibleBudget(filteredEvents, currentDate, viewMode),
+    [filteredEvents, currentDate, viewMode]
+  )
+
+  const gridDays = useMemo(() => {
+    const now = new Date()
+    return viewMode === "Week-wise"
+      ? buildWeekGridDays(currentDate, now)
+      : buildMonthGridDays(currentDate, now)
+  }, [currentDate, viewMode])
+
+  const holidaysByDate = useMemo(() => {
+    const map = new Map()
+    holidays.forEach((h) => {
+      if (h?.date) map.set(h.date, h)
+    })
+    return map
+  }, [holidays])
+
+  const handlePrev = () => setCurrentDate((d) => stepCalendarDate(d, viewMode, -1))
+  const handleNext = () => setCurrentDate((d) => stepCalendarDate(d, viewMode, 1))
+  const handleToday = () => setCurrentDate(new Date())
+
+  const openQuickSchedule = (dateKey, defaultType = "campaign") => {
+    const targetDate = dateKey || todayStr
+    setDraft({
+      title: "",
+      date: targetDate,
+      eventType: defaultType,
+      channel: defaultType === "ads" ? "Meta" : "RCS",
+      type: targetDate === todayStr ? "running" : "scheduled",
+      amount: defaultType === "ads" ? "5000" : "1500",
+      messages_sent: "2500",
+    })
+    setScheduleOpen(true)
+  }
+
+  const handleCreateOption = (option) => {
+    if (option === "Quick Schedule Event") {
+      openQuickSchedule(todayStr, "campaign")
+      return
+    }
+    if (option === "RCS Campaign") {
+      navigate("/rcs-campaign/one-time")
+      return
+    }
+    if (option === "WhatsApp Campaign") {
+      navigate("/whatsapp-campaign/one-time")
+      return
+    }
+    if (option === "Email Campaign") {
+      navigate("/email-campaigns")
+    }
+  }
+
+  const handleSaveSchedule = (e) => {
+    e.preventDefault()
+    if (!draft.title.trim()) {
+      toast.error("Please enter an event title.")
+      return
+    }
+    const isCampaign = draft.eventType === "campaign"
+    addEvent({
+      title: draft.title.trim(),
+      date: draft.date,
+      eventType: draft.eventType,
+      type: draft.type,
+      channel: draft.channel,
+      channels: [draft.channel],
+      amount: Math.max(0, Number(draft.amount) || 0),
+      messages_sent: isCampaign ? Math.max(0, Number(draft.messages_sent) || 0) : 0,
+      readRate: draft.type === "running" && isCampaign ? 78.5 : 0,
+    })
+    toast.success(`Scheduled "${draft.title.trim()}" on ${draft.date}.`)
+    setScheduleOpen(false)
+  }
+
+  const openDaySidebar = (dateStr) => {
+    setSelectedDate(dateStr)
+    setShowSidebar(true)
+  }
 
   return (
     <div className="w-full h-full flex flex-col bg-background">
       {/* Header Section */}
-      <div className="p-4 pb-0 flex-shrink-0 z-10 bg-background">
-        <div className="mb-4">
-        <div className="flex items-start justify-between mb-2 border-b border-border pb-2">
+      <div className="p-4 pb-3 shrink-0 z-10 bg-background">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
           <div>
-            <h1 className="text-xl font-semibold text-foreground mb-1">Calendar</h1>
+            <h1 className="text-xl font-semibold text-foreground">Calendar</h1>
+            <p className="text-xs text-neutral-content mt-0.5">
+              Plan RCS, WhatsApp, Email campaigns and multi-channel ads across your marketing schedule.
+            </p>
           </div>
-          <div className="flex items-center gap-3">
-            {userId === "hmK2e60JM5+FIglrVohLB4NHmM9G6YOGNXyjmS/dLj6cein4vo/5PISIRMfeWHqB" && (
-              <button
-                onClick={handleSyncGoogleCalendar}
-                disabled={isSyncingGoogle}
-                className="flex items-center gap-2 px-4 py-[9px] border border-gray-300 rounded-lg text-xs font-medium text-foreground hover:bg-gray-50 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                <GoogleCalendarLogo />
-                {isSyncingGoogle ? "Syncing..." : "Sync Google Calendar"}
-              </button>
-            )}
+          <div className="flex flex-wrap items-center gap-2.5">
             <Dropdown
-              options={viewOptions}
-              selectedOption="Month-wise"
-              onSelect={() => { }}
+              options={VIEW_OPTIONS}
+              selectedOption={viewMode}
+              onSelect={setViewMode}
               placeholder="Month-wise"
-              width="w-40"
+              width="w-36"
             />
             <Dropdown
-              options={channelOptions}
+              options={CALENDAR_CHANNELS}
               selectedOption={selectedChannel}
-              onSelect={handleChannelSelect}
+              onSelect={setSelectedChannel}
               placeholder="All Channels"
               width="w-40"
             />
             <Dropdown
-              options={createOptions}
+              options={CREATE_OPTIONS}
               selectedOption={null}
               onSelect={handleCreateOption}
               placeholder="Create New"
               width="w-auto"
-              buttonClassName="flex items-center justify-between gap-2 rounded-lg px-3 py-2 bg-primary text-xs text-white hover:bg-primary/90 transition-colors whitespace-nowrap min-h-0 h-[36px] border-0"
-              icon={<Plus size={16} className="text-white" />}
+              buttonClassName="flex items-center justify-between gap-2 rounded-lg px-3 py-2 bg-primary text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors whitespace-nowrap min-h-0 h-[36px] border-0"
+              icon={<Plus size={15} className="text-primary-foreground" />}
             />
           </div>
         </div>
-        <div className="flex items-center justify-between mt-4">
-          <p className="text-base font-semibold text-black">
-            Monthly Budget: ₹{monthlyBudget.toLocaleString("en-IN")}
-          </p>
 
-          <p className="text-sm text-muted-foreground">
-            {format(currentDate, "dd MMMM, yyyy")}
-          </p>
+        {/* Period Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mt-3.5">
+          <div className="flex items-center gap-4">
+            <p className="text-sm font-semibold text-foreground tabular-nums">
+              {viewMode === "Week-wise" ? "Weekly Budget:" : "Monthly Budget:"}{" "}
+              <span className="text-primary">₹{visibleBudget.toLocaleString("en-IN")}</span>
+            </p>
+            <span className="hidden sm:inline text-xs text-neutral-content">
+              {format(currentDate, "dd MMMM, yyyy")}
+            </span>
+          </div>
+
           <div className="flex items-center gap-2">
-            <button
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={handleToday}
-              className="px-4 py-[9px] border border-gray-300 rounded-lg text-xs font-medium text-black hover:bg-gray-50 transition-colors"
+              className="h-9 px-3.5 text-xs font-medium"
             >
               Today
-            </button>
-            <button
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-label="Previous period"
               onClick={handlePrev}
-              className="p-[10px] border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+              className="h-9 w-9"
             >
-              <ChevronLeft size={16} />
-            </button>
-            <div className="flex items-center justify-center gap-2 px-4 py-[9px] border border-gray-300 rounded-lg min-w-[160px]">
-              <CalendarIcon size={16} className="text-muted-foreground" />
-              <span className="text-xs font-medium text-black">
-                {format(currentDate, "MMMM, yyyy")}
+              <ChevronLeft className="size-4" />
+            </Button>
+            <div className="flex items-center justify-center gap-2 h-9 px-4 border border-border rounded-lg bg-card min-w-[176px]">
+              <CalendarIcon className="size-4 text-neutral-content" />
+              <span className="text-xs font-semibold text-foreground">
+                {formatPeriodLabel(currentDate, viewMode)}
               </span>
             </div>
-            <button
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-label="Next period"
               onClick={handleNext}
-              className="p-[10px] border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+              className="h-9 w-9"
             >
-              <ChevronRight size={16} />
-            </button>
+              <ChevronRight className="size-4" />
+            </Button>
           </div>
-        </div>
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto px-4 pb-4">
-        {isLoadingEvents ? (
-          <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 mt-4">
-            <CalendarSkeleton />
+      {/* Custom Native Calendar Grid (Zero FullCalendar) */}
+      <div className="flex-1 overflow-auto px-4 pb-5">
+        <div className="rounded-xl border border-border bg-card overflow-hidden shadow-2xs">
+          {/* Weekday Headers */}
+          <div className="grid grid-cols-7 border-b border-border bg-neutral-background">
+            {WEEKDAY_NAMES.map((day) => (
+              <div
+                key={day}
+                className="px-3 py-2.5 text-xs font-semibold text-neutral-content border-r border-border last:border-r-0 truncate"
+              >
+                <span className="hidden md:inline">{day}</span>
+                <span className="md:hidden">{day.slice(0, 3)}</span>
+              </div>
+            ))}
           </div>
-        ) : (
-          <>
-            {/* FullCalendar */}
-            <div className="bg-white pb-2">
-              <FullCalendar
-                key={calendarKey}
-                ref={calendarRef}
-                plugins={[dayGridPlugin, interactionPlugin]}
-                initialView="dayGridMonth"
-                initialDate={currentDate}
-                headerToolbar={false}
-                height="auto"
-                events={[]} // We handle events via custom rendering
-                dateClick={handleDateClick}
-                dayCellContent={renderDayCellContent}
-                dayHeaderFormat={{ weekday: "long" }}
-                firstDay={0} // Sunday
-                fixedWeekCount={true}
-                showNonCurrentDates={true}
-                dayMaxEvents={false}
-                editable={false}
-                selectable={false}
-              />
+
+          {/* Days Grid */}
+          <div
+            className={`grid grid-cols-7 ${
+              viewMode === "Week-wise" ? "min-h-[480px]" : ""
+            }`}
+          >
+            {gridDays.map((cell, idx) => {
+              const summary = summarizeDateEvents(filteredEvents, cell.dateStr, todayStr)
+              const canAdd = cell.isToday || cell.isFuture
+              const holiday = holidaysByDate.get(cell.dateStr)
+              const isLastInRow = (idx + 1) % 7 === 0
+
+              return (
+                <div
+                  key={cell.dateStr}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openDaySidebar(cell.dateStr)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault()
+                      openDaySidebar(cell.dateStr)
+                    }
+                  }}
+                  className={`group relative flex flex-col border-b border-border ${
+                    isLastInRow ? "" : "border-r"
+                  } ${
+                    viewMode === "Week-wise" ? "min-h-[480px]" : "min-h-[126px]"
+                  } p-2.5 text-left transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+                    holiday
+                      ? "bg-[#F0FDF4]/70 hover:bg-[#DCFCE7]/50"
+                      : !cell.isCurrentMonth
+                        ? "bg-neutral-background/60 text-neutral-sub-content hover:bg-neutral-background"
+                        : "bg-card hover:bg-neutral-background/50"
+                  }`}
+                >
+                  {/* Day Number + Add Button */}
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span
+                      className={`inline-flex items-center justify-center text-xs font-semibold tabular-nums ${
+                        cell.isToday
+                          ? "size-6 rounded-full bg-primary text-primary-foreground"
+                          : cell.isCurrentMonth
+                            ? "text-foreground"
+                            : "text-neutral-sub-content"
+                      }`}
+                    >
+                      {cell.dayNumber}
+                    </span>
+
+                    {canAdd && (
+                      <button
+                        type="button"
+                        aria-label={`Schedule event on ${cell.dateStr}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          openQuickSchedule(cell.dateStr, "campaign")
+                        }}
+                        className="flex size-6 items-center justify-center rounded-md border border-border bg-card text-neutral-content opacity-0 group-hover:opacity-100 focus:opacity-100 hover:border-primary hover:text-primary transition-all cursor-pointer"
+                      >
+                        <Plus className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Body Content */}
+                  {viewMode === "Week-wise" ? (
+                    <div className="flex-1 space-y-2 overflow-y-auto">
+                      {summary.items.length === 0 ? (
+                        <p className="text-[11px] text-neutral-sub-content pt-2">
+                          {canAdd ? "Click to schedule" : "No events"}
+                        </p>
+                      ) : (
+                        summary.items.map((item) => (
+                          <div
+                            key={item.id}
+                            className="rounded-lg border border-border bg-background p-2 shadow-2xs space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <ChannelChip channel={item.channel || item.channels?.[0]} />
+                              <span
+                                className={`text-[10px] font-semibold capitalize px-1.5 py-0.5 rounded-full ${
+                                  item.type === "completed"
+                                    ? "bg-success-bg text-success-content"
+                                    : item.type === "running"
+                                      ? "bg-prediction-bg text-prediction-content"
+                                      : "bg-warning-bg text-warning-header"
+                                }`}
+                              >
+                                {item.type}
+                              </span>
+                            </div>
+                            <p className="text-xs font-semibold text-foreground line-clamp-2 leading-4">
+                              {item.title}
+                            </p>
+                            {item.amount > 0 && (
+                              <p className="text-[11px] text-neutral-content tabular-nums">
+                                ₹{item.amount.toLocaleString("en-IN")}
+                              </p>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex-1 flex flex-col gap-1.5">
+                      {summary.completed > 0 && (
+                        <div className="inline-flex items-center gap-1 rounded-md bg-success-bg px-2 py-0.5 text-[11px] font-medium text-success-content w-fit">
+                          <CircleCheck className="size-3 shrink-0" />
+                          <span>{summary.completed} Completed</span>
+                        </div>
+                      )}
+                      {summary.running > 0 && (
+                        <div className="inline-flex items-center gap-1 rounded-md bg-prediction-bg px-2 py-0.5 text-[11px] font-medium text-prediction-content w-fit">
+                          <Clock className="size-3 shrink-0" />
+                          <span>{summary.running} Running</span>
+                        </div>
+                      )}
+                      {summary.scheduled > 0 && (
+                        <div className="inline-flex items-center gap-1 rounded-md bg-warning-bg px-2 py-0.5 text-[11px] font-medium text-warning-header w-fit">
+                          <CalendarIcon className="size-3 shrink-0" />
+                          <span>{summary.scheduled} Scheduled</span>
+                        </div>
+                      )}
+
+                      {summary.channels.length > 0 && (
+                        <div className="mt-auto flex flex-wrap items-center gap-1 pt-1">
+                          {summary.channels.slice(0, 4).map((ch) => (
+                            <ChannelChip key={ch} channel={ch} />
+                          ))}
+                          {summary.channels.length > 4 && (
+                            <span className="text-[10px] font-medium text-neutral-content">
+                              +{summary.channels.length - 4}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Indian Holiday Tag */}
+                  {holiday && (
+                    <div className="mt-1.5 pt-1 border-t border-success-content/15">
+                      <span className="block truncate rounded bg-success-content px-1.5 py-0.5 text-center text-[10px] font-medium text-white">
+                        {holiday.title}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Day Detail Sidebar */}
+      <CalendarSidebar
+        isOpen={showSidebar}
+        onClose={() => {
+          setShowSidebar(false)
+          setSelectedDate(null)
+        }}
+        selectedDate={selectedDate}
+        events={filteredEvents}
+        onProjectDeleted={removeEvent}
+        onQuickSchedule={(dateKey, type) => {
+          setShowSidebar(false)
+          openQuickSchedule(dateKey, type)
+        }}
+      />
+
+      {/* Quick Schedule Event Dialog */}
+      <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
+        <DialogContent className="sm:max-w-[460px]">
+          <form onSubmit={handleSaveSchedule}>
+            <DialogHeader>
+              <DialogTitle>Schedule Marketing Event</DialogTitle>
+              <DialogDescription>
+                Add a campaign or advertisement directly to your management calendar.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 py-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="cal-title">Title</Label>
+                <Input
+                  id="cal-title"
+                  placeholder="e.g. Weekend RCS Carousel Drop"
+                  value={draft.title}
+                  onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="cal-date">Date</Label>
+                  <Input
+                    id="cal-date"
+                    type="date"
+                    value={draft.date}
+                    onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Event Type</Label>
+                  <Select
+                    value={draft.eventType}
+                    onValueChange={(val) =>
+                      setDraft((d) => ({
+                        ...d,
+                        eventType: val,
+                        channel: val === "ads" ? "Meta" : "RCS",
+                      }))
+                    }
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="campaign">Campaign</SelectItem>
+                      <SelectItem value="ads">Advertisement</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Channel</Label>
+                  <Select
+                    value={draft.channel}
+                    onValueChange={(val) => setDraft((d) => ({ ...d, channel: val }))}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CALENDAR_CHANNELS.filter((c) => c !== "All Channels").map((ch) => (
+                        <SelectItem key={ch} value={ch}>
+                          {ch}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="cal-budget">Budget (₹)</Label>
+                  <Input
+                    id="cal-budget"
+                    type="number"
+                    min="0"
+                    value={draft.amount}
+                    onChange={(e) => setDraft((d) => ({ ...d, amount: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              {draft.eventType === "campaign" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="cal-audience">Estimated Audience Size</Label>
+                  <Input
+                    id="cal-audience"
+                    type="number"
+                    min="0"
+                    value={draft.messages_sent}
+                    onChange={(e) => setDraft((d) => ({ ...d, messages_sent: e.target.value }))}
+                  />
+                </div>
+              )}
             </div>
 
-            {/* Calendar Sidebar */}
-            <CalendarSidebar
-              isOpen={showSidebar}
-              onClose={() => {
-                setShowSidebar(false);
-                setSelectedDate(null);
-              }}
-              selectedDate={selectedDate}
-              events={filteredEvents}
-              canCreateAds={
-                selectedDate ? selectedDate >= format(today, "yyyy-MM-dd") : false
-              }
-              onProjectDeleted={removeEvent}
-            />
-          </>
-        )}
-      </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setScheduleOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save to Calendar</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
-  );
-};
-
-export default Calendar;
+  )
+}

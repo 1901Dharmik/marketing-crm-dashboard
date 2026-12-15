@@ -1,238 +1,153 @@
 import { useState } from "react"
 import { useNavigate } from "react-router"
-import {
-  ChevronDown,
-  ChevronUp,
-  Eye,
-  Image as ImageIcon,
-  Layers,
-  MessageSquareText,
-} from "lucide-react"
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts"
+import { ChevronDown, ChevronUp, MessageSquareText } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import CampaignMessagingMetricsPanel from "@/components/custom/CampaignMessagingMetricsPanel"
 import { RCS_DETAILED_CAMPAIGNS } from "../../../Campaigns/rcs/shared/rcsData"
-
-const getStatusBadgeClasses = (status) => {
-  const s = String(status || "").toLowerCase()
-  if (s === "completed") return "bg-success-bg text-success-content font-semibold"
-  if (s.includes("automated")) return "bg-primary-light text-primary font-semibold"
-  if (s === "scheduled") return "bg-warning-bg text-warning-header font-semibold"
-  return "bg-muted text-foreground font-semibold"
-}
-
-const formatDate = (dateString) => {
-  if (!dateString) return ""
-  const d = new Date(dateString)
-  return d.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  })
-}
 
 export default function RcsCampaignsList() {
   const navigate = useNavigate()
-  const [expandedId, setExpandedId] = useState(RCS_DETAILED_CAMPAIGNS[0]?.id || null)
+  const [expandedIds, setExpandedIds] = useState(() => ({
+    [RCS_DETAILED_CAMPAIGNS[0]?.id]: true,
+  }))
+
+  const toggleExpanded = (id) => {
+    setExpandedIds((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }))
+  }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-6">
       {RCS_DETAILED_CAMPAIGNS.map((campaign) => {
-        const isExpanded = expandedId === campaign.id
-        const chartData = (campaign.sentVsReadData?.dates || []).map((date, idx) => ({
-          date,
-          Sent: campaign.sentVsReadData.sent[idx] || 0,
-          Read: campaign.sentVsReadData.read[idx] || 0,
-        }))
+        const isExpanded = Boolean(expandedIds[campaign.id])
+        const isAutomated = campaign.status === "Automated Campaign"
 
         return (
           <div
             key={campaign.id}
-            className="rounded-xl border border-border bg-card p-4 shadow-2xs transition-shadow hover:shadow-xs"
+            className="rounded-lg border border-[#D2D6DB] bg-muted/60 p-4 transition-colors"
           >
-            {/* Card Header */}
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex flex-1 min-w-[260px] gap-4">
-                <div className="size-20 shrink-0 overflow-hidden rounded-lg border border-border bg-neutral-background">
-                  {campaign.thumbnail ? (
-                    <img
-                      src={campaign.thumbnail}
-                      alt={campaign.title}
-                      className="size-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex size-full items-center justify-center text-neutral-sub-content">
-                      <ImageIcon className="size-7" />
-                    </div>
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h3 className="text-sm font-semibold text-foreground">{campaign.title}</h3>
-                    <span className="text-xs text-neutral-content">
-                      Sent On: {formatDate(campaign.sentDate)}
-                    </span>
+            {/* Card Header Row matching WhatsApp CampaignPerformanceCard */}
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3.5">
+                <img
+                  src={campaign.thumbnail}
+                  alt={campaign.title}
+                  className="size-20 shrink-0 rounded-lg border border-[#E5E7EB] bg-white object-cover"
+                />
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-semibold text-[#212121]">
+                      {campaign.title}
+                    </h3>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs ${getStatusBadgeClasses(
-                        campaign.status
-                      )}`}
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                        isAutomated
+                          ? "bg-[#EFF8FF] text-[#0563E6]"
+                          : "bg-[#ECFDF3] text-[#027A48]"
+                      }`}
                     >
                       {campaign.status}
                     </span>
                   </div>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {campaign.campaignTypes.map((tag) => (
+                  <p className="text-xs text-[#646464]">
+                    Sent On: <span className="font-medium text-[#344054]">{campaign.sentDate}</span>
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {campaign.campaignTypes.map((chip) => (
                       <span
-                        key={tag}
-                        className="inline-flex items-center gap-1 rounded-full bg-neutral-background px-2.5 py-0.5 text-xs font-medium text-foreground"
+                        key={chip}
+                        className="inline-flex items-center rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-medium text-[#374151]"
                       >
-                        <Layers className="size-3 text-primary" />
-                        {tag}
+                        {chip}
                       </span>
                     ))}
                   </div>
-
-                  {!isExpanded && (
-                    <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
-                      <div>
-                        <p className="text-base font-semibold tabular-nums text-foreground">
-                          {campaign.metrics.messagesSent.toLocaleString("en-IN")}
-                        </p>
-                        <p className="text-xs text-neutral-content">Messages Sent</p>
-                      </div>
-                      <div>
-                        <p className="text-base font-semibold tabular-nums text-foreground">
-                          {campaign.metrics.delivered.toLocaleString("en-IN")}
-                        </p>
-                        <p className="text-xs text-neutral-content">Delivered</p>
-                      </div>
-                      <div>
-                        <p className="text-base font-semibold tabular-nums text-foreground">
-                          {campaign.metrics.readRate}
-                        </p>
-                        <p className="text-xs text-neutral-content">Read Rate</p>
-                      </div>
-                      <div>
-                        <p className="text-base font-semibold tabular-nums text-foreground">
-                          {campaign.metrics.clicks.toLocaleString("en-IN")}
-                        </p>
-                        <p className="text-xs text-neutral-content">Action Clicks</p>
-                      </div>
-                      <div>
-                        <p className="text-base font-semibold tabular-nums text-foreground">
-                          {campaign.metrics.smsFallback.toLocaleString("en-IN")}
-                        </p>
-                        <p className="text-xs text-neutral-content">SMS Fallback</p>
-                      </div>
-                    </div>
-                  )}
                 </div>
               </div>
 
-              {/* Actions */}
-              <div className="flex items-center gap-2">
+              {/* Right Actions */}
+              <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
                 <Button
-                  size="sm"
                   variant="outline"
-                  className="gap-1.5 border-primary text-primary hover:bg-primary-light hover:text-primary"
+                  size="sm"
+                  className="border-[#0563E6] text-[#0563E6] hover:bg-[#F0F6FF] hover:text-[#0563E6] cursor-pointer"
                   onClick={() =>
                     navigate("/rcs-campaign/details", {
                       state: { campaignId: campaign.id },
                     })
                   }
                 >
-                  <Eye className="size-3.5" />
                   View Details
                 </Button>
                 <Button
-                  size="icon-sm"
                   variant="outline"
+                  size="icon"
                   aria-label="Open conversations"
+                  className="bg-white cursor-pointer"
                   onClick={() => navigate("/conversations")}
                 >
-                  <MessageSquareText className="size-4" />
+                  <MessageSquareText size={17} />
                 </Button>
                 <Button
-                  size="icon-sm"
-                  variant="ghost"
+                  variant="outline"
+                  size="icon"
                   aria-label={isExpanded ? "Collapse metrics" : "Expand metrics"}
-                  onClick={() => setExpandedId(isExpanded ? null : campaign.id)}
+                  aria-expanded={isExpanded}
+                  className="bg-white cursor-pointer"
+                  onClick={() => toggleExpanded(campaign.id)}
                 >
-                  {isExpanded ? (
-                    <ChevronUp className="size-4" />
-                  ) : (
-                    <ChevronDown className="size-4" />
-                  )}
+                  {isExpanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
                 </Button>
               </div>
             </div>
 
-            {/* Expanded Metrics Panel */}
-            {isExpanded && (
-              <div className="mt-4 grid grid-cols-1 gap-4 border-t border-border pt-4 lg:grid-cols-12">
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-5 lg:grid-cols-2">
-                  <div className="rounded-lg border border-border bg-neutral-background p-3">
-                    <p className="text-xs text-neutral-content">Messages Sent</p>
-                    <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">
+            {/* Body: Expanded CampaignMessagingMetricsPanel OR Collapsed Horizontal Metric Strip */}
+            <div className="mt-4">
+              {isExpanded ? (
+                <CampaignMessagingMetricsPanel
+                  metrics={campaign.metrics}
+                  sentVsReadData={campaign.sentVsReadData}
+                  trendData={campaign.trendData}
+                  chartReady={true}
+                />
+              ) : (
+                <div className="grid grid-cols-2 gap-3 rounded-lg border border-[#E5E7EB] bg-white px-4 py-3 sm:grid-cols-5">
+                  <div>
+                    <p className="text-xs text-[#646464]">Messages Sent</p>
+                    <p className="mt-0.5 text-base font-semibold tabular-nums text-[#212121]">
                       {campaign.metrics.messagesSent.toLocaleString("en-IN")}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-border bg-neutral-background p-3">
-                    <p className="text-xs text-neutral-content">Delivered (RCS + SMS)</p>
-                    <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">
+                  <div>
+                    <p className="text-xs text-[#646464]">Delivered</p>
+                    <p className="mt-0.5 text-base font-semibold tabular-nums text-[#212121]">
                       {campaign.metrics.delivered.toLocaleString("en-IN")}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-border bg-neutral-background p-3">
-                    <p className="text-xs text-neutral-content">Read Rate</p>
-                    <p className="mt-1 text-lg font-semibold tabular-nums text-primary">
+                  <div>
+                    <p className="text-xs text-[#646464]">Read Rate</p>
+                    <p className="mt-0.5 text-base font-semibold tabular-nums text-[#039855]">
                       {campaign.metrics.readRate}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-border bg-neutral-background p-3">
-                    <p className="text-xs text-neutral-content">Suggested Action Clicks</p>
-                    <p className="mt-1 text-lg font-semibold tabular-nums text-success-content">
+                  <div>
+                    <p className="text-xs text-[#646464]">Action Clicks</p>
+                    <p className="mt-0.5 text-base font-semibold tabular-nums text-[#0563E6]">
                       {campaign.metrics.clicks.toLocaleString("en-IN")}
                     </p>
                   </div>
-                </div>
-
-                <div className="rounded-lg border border-border bg-neutral-background p-3 lg:col-span-7">
-                  <p className="mb-2 text-xs font-semibold text-foreground">
-                    Sent vs. Read Over 7 Days
-                  </p>
-                  <div className="h-[175px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={chartData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                        <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#646464" }} />
-                        <YAxis tick={{ fontSize: 11, fill: "#646464" }} />
-                        <Tooltip
-                          contentStyle={{
-                            borderRadius: "8px",
-                            border: "1px solid #D2D6DB",
-                            fontSize: "12px",
-                          }}
-                        />
-                        <Legend wrapperStyle={{ fontSize: "11px" }} />
-                        <Bar dataKey="Sent" fill="#0563E6" radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="Read" fill="#039855" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
+                  <div>
+                    <p className="text-xs text-[#646464]">SMS Fallback</p>
+                    <p className="mt-0.5 text-base font-semibold tabular-nums text-[#646464]">
+                      {campaign.metrics.smsFallback.toLocaleString("en-IN")}
+                    </p>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         )
       })}

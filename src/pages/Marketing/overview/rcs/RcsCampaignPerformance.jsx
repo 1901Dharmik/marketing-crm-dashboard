@@ -1,70 +1,66 @@
-import { useState } from "react"
-import { useNavigate } from "react-router"
-import { Plus } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { useRef, useState } from "react"
+import { useSearchParams } from "react-router"
 import RcsOverview from "./components/RcsOverview"
 import RcsCampaignsList from "./components/RcsCampaignsList"
 
 const TABS = [
-  { key: "overview", label: "Overview" },
-  { key: "campaigns", label: "Campaigns" },
+  { id: "overview", label: "Overview" },
+  { id: "campaigns", label: "Campaigns" },
 ]
 
 export default function RcsCampaignPerformance() {
-  const navigate = useNavigate()
-  const [activeTab, setActiveTab] = useState(
-    () => localStorage.getItem("rcs_campaigns_performance_tab") || "overview"
-  )
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialTab =
+    searchParams.get("tab") === "campaigns" ? "campaigns" : "overview"
+  const [activeTab, setActiveTab] = useState(initialTab)
+  const scrollRef = useRef(null)
 
-  const handleTabChange = (key) => {
-    localStorage.setItem("rcs_campaigns_performance_tab", key)
-    setActiveTab(key)
+  const handleTabChange = (tabId) => {
+    setActiveTab(tabId)
+    setSearchParams(tabId === "overview" ? {} : { tab: tabId }, { replace: true })
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0
+    }
   }
 
   return (
-    <div className="flex h-[calc(100vh-52px)] flex-col overflow-hidden bg-neutral-background">
-      {/* Header & Tabs */}
-      <div className="shrink-0 bg-card pt-4">
-        <div className="flex items-center justify-between gap-3 px-4">
-          <div className="flex items-center gap-3 text-lg font-semibold text-foreground">
-            RCS Campaigns Performance
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => navigate("/rcs-campaign")}
-            className="gap-1.5 border-primary text-primary hover:bg-primary-light hover:text-primary"
-          >
-            <Plus className="size-4" />
-            Create Campaign
-          </Button>
+    <div className="flex h-[calc(100vh-52px)] flex-col overflow-hidden bg-white">
+      {/* Top Bar matching WhatsApp CampaignPerformance */}
+      <div className="shrink-0 border-b border-[#D2D6DB] bg-white px-4 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5">
+          <h1 className="text-base font-semibold text-[#212121]">
+            RCS Campaign Performance
+          </h1>
+          <span className="text-xs text-[#646464]">
+            Last 30 days • Verified RCS Business Messaging
+          </span>
         </div>
 
-        <div className="mt-2 border-b border-border bg-card">
-          <div className="flex">
-            {TABS.map((tab) => {
-              const isActive = activeTab === tab.key
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => handleTabChange(tab.key)}
-                  className={`px-5 py-3 text-sm font-semibold transition-colors cursor-pointer ${
-                    isActive
-                      ? "border-b-2 border-primary bg-primary-light/60 text-primary"
-                      : "bg-card text-foreground hover:text-primary"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              )
-            })}
-          </div>
+        <div className="flex items-center gap-6" role="tablist" aria-label="RCS Performance Views">
+          {TABS.map((tab) => {
+            const isActive = activeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => handleTabChange(tab.id)}
+                className={`relative pb-2.5 text-sm font-medium transition-colors cursor-pointer ${
+                  isActive
+                    ? "text-[#0563E6] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#0563E6]"
+                    : "text-[#646464] hover:text-[#212121]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
         </div>
       </div>
 
-      {/* Scrollable Tab Body */}
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+      {/* Scrollable Content Body */}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5 bg-white">
         {activeTab === "overview" ? <RcsOverview /> : <RcsCampaignsList />}
       </div>
     </div>

@@ -11,6 +11,7 @@ import DomainList from "@/pages/Marketing/Settings/Domains/DomainList"
 import DomainDetail from "@/pages/Marketing/Settings/Domains/DomainDetail"
 import AddDomain from "@/pages/Marketing/Settings/Domains/AddDomain"
 import Segments from "@/pages/Marketing/Audience/Segments/Segments"
+import ContactsInsights from "@/pages/Marketing/Audience/Insights/ContactsInsights"
 import Roles from "@/pages/Roles/Roles"
 import Leads from "@/pages/Sales/Leads"
 import CaptureLeads from "@/pages/Sales/CaptureLeads"
@@ -130,6 +131,7 @@ const AppRoutes = createBrowserRouter([
                     ],
                   },
                   { path: "segments", element: <Segments /> },
+                  { path: "insights", element: <ContactsInsights /> },
                 ],
               },
               {
@@ -216,6 +218,14 @@ const AppRoutes = createBrowserRouter([
             ],
           },
 
+          {
+            path: "customers",
+            children: [
+              { index: true, element: <ContactList /> },
+              { path: "segments", element: <Segments /> },
+              { path: "insights", element: <ContactsInsights /> },
+            ],
+          },
           {
             path: "management",
             children: [{ path: "calendar", element: <ManagementCalendar /> }],

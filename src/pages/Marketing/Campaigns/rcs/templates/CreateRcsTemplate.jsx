@@ -6,9 +6,15 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Bold,
+  Calendar,
+  CheckCircle2,
+  Copy,
+  CornerDownLeft,
   ExternalLink,
   ImagePlus,
   Info,
+  Italic,
   Layers,
   MapPin,
   MessageSquare,
@@ -16,6 +22,7 @@ import {
   Plus,
   Smartphone,
   Sparkles,
+  Strikethrough,
   Trash2,
   X,
 } from "lucide-react"
@@ -36,7 +43,12 @@ import RcsPhonePreview from "../shared/components/RcsPhonePreview"
 import RcsHowVariablesWork from "../shared/components/RcsHowVariablesWork"
 import { useRcsStore } from "../shared/useRcsStore"
 import { RCS_FORMAT_LABELS } from "../shared/rcsData"
-import { extractVariableIndices, validateRcsTemplateBody } from "../shared/rcsUtils"
+import {
+  extractVariableIndices,
+  RCS_LIMITS,
+  validateRcsTemplateBody,
+  validateRcsTemplateSpec,
+} from "../shared/rcsUtils"
 
 const STEPS = [
   { num: 1, label: "Template Basics" },
@@ -49,19 +61,19 @@ const FORMAT_OPTIONS = [
   {
     id: "rich_card",
     label: "Rich Card",
-    desc: "Hero image/video, bold title, body copy & action buttons.",
+    desc: "Vertical or horizontal media, 200-char title, 2,000-char body & up to 4 actions.",
     icon: Sparkles,
   },
   {
     id: "carousel",
     label: "Rich Carousel",
-    desc: "2–4 swipeable rich cards with individual buttons.",
+    desc: "2–10 swipeable rich cards with uniform media height & card buttons.",
     icon: Layers,
   },
   {
     id: "text",
     label: "Text Message",
-    desc: "Verified plain RCS message with quick reply chips.",
+    desc: "Verified RCS text (up to 3,072 chars) with up to 11 quick reply chips.",
     icon: MessageSquare,
   },
 ]
@@ -88,6 +100,15 @@ const ACTION_TYPES = [
   { value: "url", label: "Open URL", placeholder: "https://sajivan.in/offers", icon: ExternalLink },
   { value: "dial", label: "Dial Phone", placeholder: "+91 98765 12121", icon: Phone },
   { value: "location", label: "View Location", placeholder: "Koramangala, Bengaluru", icon: MapPin },
+  { value: "calendar", label: "Add to Calendar", placeholder: "Weekend Tasting · Sat 8 PM", icon: Calendar },
+  { value: "copy", label: "Copy Text (OTP / Code)", placeholder: "SAJIVAN20", icon: Copy },
+  { value: "reply", label: "Suggested Reply", placeholder: "postback_claim_offer", icon: MessageSquare },
+]
+
+const MEDIA_HEIGHTS = [
+  { id: "short", label: "Short (112dp)" },
+  { id: "medium", label: "Medium (168dp)" },
+  { id: "tall", label: "Tall (264dp)" },
 ]
 
 const inputCls =
@@ -97,19 +118,24 @@ export default function CreateRcsTemplate() {
   const navigate = useNavigate()
   const addTemplate = useRcsStore((s) => s.addTemplate)
   const fileInputRef = useRef(null)
+  const bodyTextareaRef = useRef(null)
 
   const [step, setStep] = useState(1)
   const [maxReached, setMaxReached] = useState(1)
   const [showVariablesHelp, setShowVariablesHelp] = useState(false)
   const [previewSmsFallback, setPreviewSmsFallback] = useState(false)
   const [newReplyChip, setNewReplyChip] = useState("")
+  const [isDragging, setIsDragging] = useState(false)
 
   const [formData, setFormData] = useState({
     name: "Weekend Rich Promo",
     format: "rich_card",
+    orientation: "vertical",
+    thumbnailAlignment: "left",
+    carouselCardWidth: "medium",
     category: "Promotional",
     cardTitle: "Flat 20% Off — Verified Member Pass",
-    body: "Hi {{1}}, enjoy {{3}} off your next dine-in or takeaway order at {{2}}. Tap below to reserve your table in seconds.\n\nT&C Apply",
+    body: "Hi {{1}}, enjoy {{3}} off your next dine-in or takeaway order at {{2}}. Tap below to reserve your table or copy your promo code.\n\nT&C Apply",
     variables: [
       { id: "v1", label: "customer_name", value: "Karan" },
       { id: "v2", label: "brand_name", value: "Sajivan Kitchen" },
@@ -121,6 +147,7 @@ export default function CreateRcsTemplate() {
       size: "1.4 MB",
       type: "image",
       height: "medium",
+      fit: "cover",
     },
     carouselCards: [
       {
@@ -140,13 +167,16 @@ export default function CreateRcsTemplate() {
     ],
     actions: [
       { id: "act-1", type: "url", label: "Book Table", value: "https://sajivan.in/book" },
-      { id: "act-2", type: "dial", label: "Call Outlet", value: "+91 98765 12121" },
+      { id: "act-2", type: "copy", label: "Copy SAJIVAN20", value: "SAJIVAN20" },
     ],
     quickReplies: ["Claim Offer", "View Menu"],
-    smsFallback: "Sajivan Kitchen: Enjoy 20% off this weekend! Book at sajivan.in/book",
+    smsFallback: "Sajivan Kitchen: Enjoy 20% off with code SAJIVAN20! Book at sajivan.in/book",
   })
 
   const patch = (p) => setFormData((prev) => ({ ...prev, ...p }))
+
+  const maxBodyChars =
+    formData.format === "text" ? RCS_LIMITS.textBody : RCS_LIMITS.cardDescription
 
   const syncVariablesFromBody = (nextBody) => {
     const indices = extractVariableIndices(nextBody)
@@ -167,6 +197,31 @@ export default function CreateRcsTemplate() {
     })
   }
 
+  const wrapSelection = (marker) => {
+    const ta = bodyTextareaRef.current
+    if (!ta) return
+    const start = ta.selectionStart ?? formData.body.length
+    const end = ta.selectionEnd ?? formData.body.length
+    const selected = formData.body.slice(start, end) || "text"
+    const next =
+      formData.body.slice(0, start) +
+      `${marker}${selected}${marker}` +
+      formData.body.slice(end)
+    syncVariablesFromBody(next)
+  }
+
+  const insertNewline = () => {
+    const ta = bodyTextareaRef.current
+    if (!ta) {
+      syncVariablesFromBody(`${formData.body}\n`)
+      return
+    }
+    const start = ta.selectionStart ?? formData.body.length
+    const end = ta.selectionEnd ?? formData.body.length
+    const next = `${formData.body.slice(0, start)}\n${formData.body.slice(end)}`
+    syncVariablesFromBody(next)
+  }
+
   const handleInsertVariable = () => {
     const nextNum = formData.variables.length + 1
     const trimmed = formData.body.trim()
@@ -174,7 +229,6 @@ export default function CreateRcsTemplate() {
       toast.error("Write some text before inserting a variable.")
       return
     }
-    // Insert safely inside text rather than trailing end
     const suffix = ` {{${nextNum}}} details`
     syncVariablesFromBody(`${formData.body}${suffix}`)
   }
@@ -200,6 +254,7 @@ export default function CreateRcsTemplate() {
           size: `${(file.size / 1048576).toFixed(1)} MB`,
           type: isImage ? "image" : "video",
           height: formData.media?.height || "medium",
+          fit: formData.media?.fit || "cover",
         },
       })
     }
@@ -207,8 +262,8 @@ export default function CreateRcsTemplate() {
   }
 
   const addAction = () => {
-    if (formData.actions.length >= 4) {
-      toast.error("RCS supports up to 4 suggested actions per card.")
+    if (formData.actions.length >= RCS_LIMITS.maxCardActions) {
+      toast.error(`Google RBM supports up to ${RCS_LIMITS.maxCardActions} suggested actions per card.`)
       return
     }
     patch({
@@ -237,8 +292,12 @@ export default function CreateRcsTemplate() {
   const addQuickReply = () => {
     const label = newReplyChip.trim()
     if (!label) return
-    if (formData.quickReplies.length >= 4) {
-      toast.error("Add up to 4 suggested reply chips.")
+    if (label.length > RCS_LIMITS.chipLabel) {
+      toast.error(`Reply chip labels must be ${RCS_LIMITS.chipLabel} characters or fewer.`)
+      return
+    }
+    if (formData.quickReplies.length >= RCS_LIMITS.maxChips) {
+      toast.error(`Google RBM supports up to ${RCS_LIMITS.maxChips} suggested reply chips.`)
       return
     }
     patch({ quickReplies: [...formData.quickReplies, label] })
@@ -250,8 +309,8 @@ export default function CreateRcsTemplate() {
   }
 
   const addCarouselCard = () => {
-    if (formData.carouselCards.length >= 4) {
-      toast.error("Up to 4 cards can be added in this builder.")
+    if (formData.carouselCards.length >= RCS_LIMITS.maxCarouselCards) {
+      toast.error(`Google RBM allows up to ${RCS_LIMITS.maxCarouselCards} cards in a carousel.`)
       return
     }
     patch({
@@ -277,14 +336,15 @@ export default function CreateRcsTemplate() {
   }
 
   const removeCarouselCard = (id) => {
-    if (formData.carouselCards.length <= 2) {
-      toast.error("An RCS Carousel requires at least 2 cards.")
+    if (formData.carouselCards.length <= RCS_LIMITS.minCarouselCards) {
+      toast.error(`An RCS Carousel requires at least ${RCS_LIMITS.minCarouselCards} cards.`)
       return
     }
     patch({ carouselCards: formData.carouselCards.filter((c) => c.id !== id) })
   }
 
-  const bodyCheck = validateRcsTemplateBody(formData.body)
+  const bodyCheck = validateRcsTemplateBody(formData.body, maxBodyChars)
+  const specCheck = validateRcsTemplateSpec(formData)
 
   const goStep = (n) => {
     setStep(n)
@@ -302,6 +362,10 @@ export default function CreateRcsTemplate() {
     }
     if (step < STEPS.length) {
       goStep(step + 1)
+      return
+    }
+    if (!specCheck.valid) {
+      toast.error(specCheck.issues[0])
       return
     }
     addTemplate({
@@ -335,8 +399,8 @@ export default function CreateRcsTemplate() {
       />
 
       <div className="flex-1 min-h-0 flex items-stretch gap-8 px-6 lg:px-9 py-4 overflow-hidden">
-        {/* Left Form Panel */}
-        <div className="w-full max-w-[735px] xl:w-[735px] h-full bg-neutral-background border border-border rounded-xl overflow-hidden flex flex-col shrink-0">
+        {/* Left Form Panel — aligned with WhatsApp CreateTemplate #F9FAFB + #F0F2F5 footer */}
+        <div className="w-full max-w-[735px] xl:w-[735px] h-full bg-[#F9FAFB] border border-border rounded-xl overflow-hidden flex flex-col shrink-0">
           <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-6">
             {/* Step 1: Template Basics */}
             {step === 1 && (
@@ -344,7 +408,7 @@ export default function CreateRcsTemplate() {
                 <div>
                   <h2 className="text-xl font-semibold text-foreground">Template Basics</h2>
                   <p className="mt-1 text-sm text-neutral-content">
-                    Choose an RCS format and category for your verified template.
+                    Choose a Google RBM message format, layout orientation, and category.
                   </p>
                 </div>
 
@@ -401,6 +465,91 @@ export default function CreateRcsTemplate() {
                   </div>
                 </div>
 
+                {/* Rich Card Orientation (Vertical / Horizontal per Google RBM) */}
+                {formData.format === "rich_card" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-border bg-card p-4">
+                    <div className="space-y-2">
+                      <Label className="text-xs font-semibold text-foreground uppercase tracking-wide">
+                        Card Orientation
+                      </Label>
+                      <div className="flex gap-2">
+                        {[
+                          { id: "vertical", label: "Vertical" },
+                          { id: "horizontal", label: "Horizontal" },
+                        ].map((o) => (
+                          <button
+                            key={o.id}
+                            type="button"
+                            onClick={() => patch({ orientation: o.id })}
+                            className={`flex-1 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                              formData.orientation === o.id
+                                ? "border-primary bg-primary-light text-primary font-semibold"
+                                : "border-border bg-background text-neutral-content hover:text-foreground"
+                            }`}
+                          >
+                            {o.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {formData.orientation === "horizontal" && (
+                      <div className="space-y-2">
+                        <Label className="text-xs font-semibold text-foreground uppercase tracking-wide">
+                          Thumbnail Alignment
+                        </Label>
+                        <div className="flex gap-2">
+                          {[
+                            { id: "left", label: "Left" },
+                            { id: "right", label: "Right" },
+                          ].map((a) => (
+                            <button
+                              key={a.id}
+                              type="button"
+                              onClick={() => patch({ thumbnailAlignment: a.id })}
+                              className={`flex-1 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                                formData.thumbnailAlignment === a.id
+                                  ? "border-primary bg-primary-light text-primary font-semibold"
+                                  : "border-border bg-background text-neutral-content hover:text-foreground"
+                              }`}
+                            >
+                              {a.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Carousel Card Width (Small 120dp / Medium 136dp per Google RBM) */}
+                {formData.format === "carousel" && (
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-2">
+                    <Label className="text-xs font-semibold text-foreground uppercase tracking-wide">
+                      Carousel Card Width (Google RBM)
+                    </Label>
+                    <div className="flex gap-2 max-w-sm">
+                      {[
+                        { id: "small", label: "Small (120dp)" },
+                        { id: "medium", label: "Medium (136dp)" },
+                      ].map((w) => (
+                        <button
+                          key={w.id}
+                          type="button"
+                          onClick={() => patch({ carouselCardWidth: w.id })}
+                          className={`flex-1 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                            formData.carouselCardWidth === w.id
+                              ? "border-primary bg-primary-light text-primary font-semibold"
+                              : "border-border bg-background text-neutral-content hover:text-foreground"
+                          }`}
+                        >
+                          {w.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
                   <Label className="text-sm font-semibold text-foreground">
                     Category <span className="text-error-content">*</span>
@@ -420,13 +569,13 @@ export default function CreateRcsTemplate() {
                   </Select>
                   <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground leading-5">
                     <Info className="size-4 shrink-0 mt-0.5" />
-                    Carrier &amp; Google Jibe verification reviews Promotional and Transactional templates automatically.
+                    Carrier &amp; Google Jibe verification reviews Promotional, Transactional, and OTP templates automatically.
                   </p>
                 </div>
               </div>
             )}
 
-            {/* Step 2: Message Setup */}
+            {/* Step 2: Message Setup — with WhatsApp-aligned formatting toolbar */}
             {step === 2 && (
               <div className="space-y-6">
                 <h2 className="text-xl font-semibold text-foreground">Message Setup</h2>
@@ -438,12 +587,12 @@ export default function CreateRcsTemplate() {
                         Rich Card Title
                       </Label>
                       <span className="text-xs text-muted-foreground tabular-nums">
-                        {formData.cardTitle.length} / 200
+                        {formData.cardTitle.length} / {RCS_LIMITS.cardTitle}
                       </span>
                     </div>
                     <Input
                       id="rcs-card-title"
-                      maxLength={200}
+                      maxLength={RCS_LIMITS.cardTitle}
                       value={formData.cardTitle}
                       onChange={(e) => patch({ cardTitle: e.target.value })}
                       placeholder="Headline displayed inside the RCS card"
@@ -457,14 +606,51 @@ export default function CreateRcsTemplate() {
                     <Label htmlFor="rcs-body" className="text-sm font-semibold text-foreground">
                       Message Body <span className="text-error-content">*</span>
                     </Label>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1 rounded-lg border border-border bg-card px-1.5 py-1">
+                      <button
+                        type="button"
+                        title="Bold (*text*)"
+                        aria-label="Bold"
+                        onClick={() => wrapSelection("*")}
+                        className="flex size-7 items-center justify-center rounded-md text-foreground hover:bg-neutral-background cursor-pointer"
+                      >
+                        <Bold className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Italic (_text_)"
+                        aria-label="Italic"
+                        onClick={() => wrapSelection("_")}
+                        className="flex size-7 items-center justify-center rounded-md text-foreground hover:bg-neutral-background cursor-pointer"
+                      >
+                        <Italic className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Strikethrough (~text~)"
+                        aria-label="Strikethrough"
+                        onClick={() => wrapSelection("~")}
+                        className="flex size-7 items-center justify-center rounded-md text-foreground hover:bg-neutral-background cursor-pointer"
+                      >
+                        <Strikethrough className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Insert new line"
+                        aria-label="New line"
+                        onClick={insertNewline}
+                        className="flex size-7 items-center justify-center rounded-md text-foreground hover:bg-neutral-background cursor-pointer"
+                      >
+                        <CornerDownLeft className="size-3.5" />
+                      </button>
+                      <div className="mx-1 h-4 w-px bg-border" />
                       <EmojiPickerButton onEmojiSelect={handleInsertEmoji} />
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={handleInsertVariable}
-                        className="h-8 gap-1 text-xs"
+                        className="ml-1 h-7 gap-1 px-2.5 text-xs"
                       >
                         <Plus className="size-3.5" />
                         Add variable
@@ -473,6 +659,7 @@ export default function CreateRcsTemplate() {
                   </div>
 
                   <Textarea
+                    ref={bodyTextareaRef}
                     id="rcs-body"
                     rows={5}
                     value={formData.body}
@@ -491,7 +678,8 @@ export default function CreateRcsTemplate() {
                       How variables work?
                     </button>
                     <span className="text-muted-foreground tabular-nums">
-                      {formData.body.length} / 2,000 chars
+                      {formData.body.length.toLocaleString("en-IN")} /{" "}
+                      {maxBodyChars.toLocaleString("en-IN")} chars
                     </span>
                   </div>
 
@@ -559,16 +747,16 @@ export default function CreateRcsTemplate() {
                   </div>
                 )}
 
-                {/* Carousel Card Editor when format === 'carousel' */}
+                {/* Carousel Card Editor (2–10 cards per Google RBM) */}
                 {formData.format === "carousel" && (
                   <div className="space-y-3 border-t border-border pt-4">
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="text-sm font-semibold text-foreground">
-                          Carousel Cards ({formData.carouselCards.length}/4)
+                          Carousel Cards ({formData.carouselCards.length}/{RCS_LIMITS.maxCarouselCards})
                         </p>
                         <p className="text-xs text-neutral-content">
-                          Configure each swipeable card shown inside Google Messages.
+                          Google RBM supports 2 to 10 swipeable rich cards with uniform media height.
                         </p>
                       </div>
                       <Button
@@ -604,6 +792,7 @@ export default function CreateRcsTemplate() {
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <Input
                               value={card.title}
+                              maxLength={RCS_LIMITS.cardTitle}
                               onChange={(e) =>
                                 updateCarouselCard(card.id, { title: e.target.value })
                               }
@@ -612,10 +801,11 @@ export default function CreateRcsTemplate() {
                             />
                             <Input
                               value={card.actionLabel}
+                              maxLength={RCS_LIMITS.chipLabel}
                               onChange={(e) =>
                                 updateCarouselCard(card.id, { actionLabel: e.target.value })
                               }
-                              placeholder="Button label"
+                              placeholder="Button label (max 25 chars)"
                               className="h-8 text-xs"
                             />
                           </div>
@@ -642,94 +832,151 @@ export default function CreateRcsTemplate() {
                   Media, Actions &amp; Fallback
                 </h2>
 
-                {/* Rich Card Media */}
-                {formData.format === "rich_card" && (
+                {/* Rich Card / Carousel Media Controls */}
+                {formData.format !== "text" && (
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <Label className="text-sm font-semibold text-foreground">Card Media</Label>
-                      <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-0.5">
-                        {["short", "medium", "tall"].map((h) => (
-                          <button
-                            key={h}
-                            type="button"
-                            onClick={() =>
-                              formData.media &&
-                              patch({ media: { ...formData.media, height: h } })
-                            }
-                            className={`rounded-md px-2.5 py-1 text-xs capitalize transition-colors cursor-pointer ${
-                              (formData.media?.height || "medium") === h
-                                ? "bg-primary-light font-semibold text-primary"
-                                : "text-neutral-content hover:text-foreground"
-                            }`}
-                          >
-                            {h}
-                          </button>
-                        ))}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label className="text-sm font-semibold text-foreground">
+                        {formData.format === "carousel" ? "Uniform Carousel Media Height" : "Card Media"}
+                      </Label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-0.5">
+                          {MEDIA_HEIGHTS.map((h) => (
+                            <button
+                              key={h.id}
+                              type="button"
+                              onClick={() =>
+                                patch({
+                                  media: {
+                                    ...(formData.media || {
+                                      url: "/whatsapp/postformat.png",
+                                      name: "rich-card-banner.png",
+                                      size: "1.4 MB",
+                                      type: "image",
+                                      fit: "cover",
+                                    }),
+                                    height: h.id,
+                                  },
+                                })
+                              }
+                              className={`rounded-md px-2 py-1 text-[11px] transition-colors cursor-pointer ${
+                                (formData.media?.height || "medium") === h.id
+                                  ? "bg-primary-light font-semibold text-primary"
+                                  : "text-neutral-content hover:text-foreground"
+                              }`}
+                            >
+                              {h.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-0.5">
+                          {[
+                            { id: "cover", label: "Fill" },
+                            { id: "contain", label: "Fit" },
+                          ].map((f) => (
+                            <button
+                              key={f.id}
+                              type="button"
+                              onClick={() =>
+                                formData.media &&
+                                patch({ media: { ...formData.media, fit: f.id } })
+                              }
+                              className={`rounded-md px-2 py-1 text-[11px] transition-colors cursor-pointer ${
+                                (formData.media?.fit || "cover") === f.id
+                                  ? "bg-primary-light font-semibold text-primary"
+                                  : "text-neutral-content hover:text-foreground"
+                              }`}
+                            >
+                              {f.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
 
-                    {formData.media ? (
-                      <div className="flex items-center justify-between rounded-xl border border-border bg-card p-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <img
-                            src={formData.media.url}
-                            alt={formData.media.name}
-                            className="size-12 rounded-lg object-cover shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-foreground">
-                              {formData.media.name}
-                            </p>
-                            <p className="text-xs text-neutral-content">{formData.media.size}</p>
+                    {formData.format === "rich_card" && (
+                      <>
+                        {formData.media ? (
+                          <div className="flex items-center justify-between rounded-xl border border-border bg-card p-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <img
+                                src={formData.media.url}
+                                alt={formData.media.name}
+                                className="size-12 rounded-lg object-cover shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-medium text-foreground">
+                                  {formData.media.name}
+                                </p>
+                                <p className="text-xs text-neutral-content">{formData.media.size}</p>
+                              </div>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-sm"
+                              aria-label="Remove media"
+                              onClick={() => patch({ media: null })}
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
                           </div>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon-sm"
-                          aria-label="Remove media"
-                          onClick={() => patch({ media: null })}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="flex h-24 w-full flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border bg-card text-sm text-neutral-content hover:border-primary hover:text-primary transition-colors cursor-pointer"
-                      >
-                        <ImagePlus className="size-5" />
-                        <span className="font-medium">Click to upload image or video</span>
-                        <span className="text-xs text-muted-foreground">
-                          16:9 recommended · PNG, JPG, GIF, MP4 up to 10MB
-                        </span>
-                      </button>
-                    )}
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            onDragOver={(e) => {
+                              e.preventDefault()
+                              setIsDragging(true)
+                            }}
+                            onDragLeave={() => setIsDragging(false)}
+                            onDrop={(e) => {
+                              e.preventDefault()
+                              setIsDragging(false)
+                              const f = e.dataTransfer.files?.[0]
+                              if (f) handleFileUpload(f)
+                            }}
+                            className={`flex h-28 w-full flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed bg-card text-sm transition-colors cursor-pointer ${
+                              isDragging
+                                ? "border-primary bg-primary-light/40 text-primary"
+                                : "border-border text-neutral-content hover:border-primary hover:text-primary"
+                            }`}
+                          >
+                            <ImagePlus className="size-5" />
+                            <span className="font-medium">
+                              Drag &amp; drop or click to upload image or video
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              16:9 recommended · PNG, JPG, GIF, MP4 up to 100MB (RBM limit)
+                            </span>
+                          </button>
+                        )}
 
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/gif,video/mp4"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0]
-                        if (f) handleFileUpload(f)
-                        e.target.value = ""
-                      }}
-                    />
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/gif,video/mp4"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0]
+                            if (f) handleFileUpload(f)
+                            e.target.value = ""
+                          }}
+                        />
+                      </>
+                    )}
                   </div>
                 )}
 
-                {/* Suggested Actions (up to 4) */}
+                {/* Suggested Actions (all 6 Google RBM action types, max 4) */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div>
                       <Label className="text-sm font-semibold text-foreground">
-                        Suggested Actions ({formData.actions.length}/4)
+                        Suggested Actions ({formData.actions.length}/{RCS_LIMITS.maxCardActions})
                       </Label>
                       <p className="text-xs text-neutral-content">
-                        Interactive buttons rendered inside the RCS card.
+                        Supports Open URL, Dial, Location, Calendar, Copy Text (OTP/Promo), and Reply.
                       </p>
                     </div>
                     <Button
@@ -747,24 +994,34 @@ export default function CreateRcsTemplate() {
                     {formData.actions.map((act, idx) => {
                       const meta =
                         ACTION_TYPES.find((a) => a.value === act.type) || ACTION_TYPES[0]
+                      const overLimit = (act.label?.length || 0) > RCS_LIMITS.chipLabel
                       return (
                         <div
                           key={act.id}
-                          className="rounded-xl border border-border bg-card p-3.5 space-y-3"
+                          className="rounded-xl border border-border bg-card p-3.5 space-y-2.5"
                         >
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-foreground">
                               Action {idx + 1}
                             </span>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              aria-label={`Remove action ${idx + 1}`}
-                              onClick={() => removeAction(act.id)}
-                            >
-                              <Trash2 className="size-3.5 text-neutral-content" />
-                            </Button>
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`text-[11px] tabular-nums ${
+                                  overLimit ? "text-error-content font-semibold" : "text-muted-foreground"
+                                }`}
+                              >
+                                {act.label?.length || 0}/{RCS_LIMITS.chipLabel} chars
+                              </span>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label={`Remove action ${idx + 1}`}
+                                onClick={() => removeAction(act.id)}
+                              >
+                                <Trash2 className="size-3.5 text-neutral-content" />
+                              </Button>
+                            </div>
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                             <Select
@@ -784,8 +1041,9 @@ export default function CreateRcsTemplate() {
                             </Select>
                             <Input
                               value={act.label}
+                              maxLength={RCS_LIMITS.chipLabel}
                               onChange={(e) => updateAction(act.id, { label: e.target.value })}
-                              placeholder="Button label"
+                              placeholder="Button label (max 25)"
                               className="h-8 text-xs"
                             />
                             <Input
@@ -801,14 +1059,20 @@ export default function CreateRcsTemplate() {
                   </div>
                 </div>
 
-                {/* Suggested Reply Chips */}
+                {/* Suggested Reply Chips (up to 11 per Google RBM) */}
                 <div className="space-y-2.5">
-                  <Label htmlFor="rcs-quick-reply" className="text-sm font-semibold text-foreground">
-                    Suggested Reply Chips (Max 4)
-                  </Label>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="rcs-quick-reply" className="text-sm font-semibold text-foreground">
+                      Suggested Reply Chips ({formData.quickReplies.length}/{RCS_LIMITS.maxChips})
+                    </Label>
+                    <span className="text-xs text-muted-foreground">
+                      Max {RCS_LIMITS.chipLabel} chars per chip
+                    </span>
+                  </div>
                   <div className="flex items-center gap-2">
                     <Input
                       id="rcs-quick-reply"
+                      maxLength={RCS_LIMITS.chipLabel}
                       value={newReplyChip}
                       onChange={(e) => setNewReplyChip(e.target.value)}
                       onKeyDown={(e) => {
@@ -863,24 +1127,63 @@ export default function CreateRcsTemplate() {
               </div>
             )}
 
-            {/* Step 4: Review & Submit */}
+            {/* Step 4: Review & Submit + Google RBM Spec Compliance */}
             {step === 4 && (
               <div className="space-y-5">
                 <h2 className="text-xl font-semibold text-foreground">Review &amp; Submit</h2>
+
+                <div
+                  className={`rounded-xl border p-4 ${
+                    specCheck.valid
+                      ? "border-success-content/30 bg-success-bg/60"
+                      : "border-error-content/30 bg-error-bg/60"
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    {specCheck.valid ? (
+                      <CheckCircle2 className="size-5 shrink-0 text-success-content mt-0.5" />
+                    ) : (
+                      <AlertCircle className="size-5 shrink-0 text-error-content mt-0.5" />
+                    )}
+                    <div>
+                      <p className="text-sm font-semibold text-foreground">
+                        {specCheck.valid
+                          ? "Google RBM Specification Compliant"
+                          : "RBM Spec Issues Found"}
+                      </p>
+                      {specCheck.valid ? (
+                        <p className="text-xs text-neutral-content mt-0.5">
+                          All card dimensions, character ceilings, action labels (≤25 chars), and reply chips meet Google Jibe guidelines.
+                        </p>
+                      ) : (
+                        <ul className="mt-1 list-disc pl-4 text-xs text-error-content space-y-0.5">
+                          {specCheck.issues.map((issue) => (
+                            <li key={issue}>{issue}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </div>
 
                 <div className="space-y-3">
                   {[
                     { label: "Template Name", value: formData.name },
                     {
                       label: "Message Format",
-                      value: RCS_FORMAT_LABELS[formData.format] || "Rich Card",
+                      value:
+                        formData.format === "rich_card"
+                          ? `Rich Card (${formData.orientation === "horizontal" ? `Horizontal · ${formData.thumbnailAlignment}` : "Vertical"})`
+                          : formData.format === "carousel"
+                            ? `Rich Carousel (${formData.carouselCards.length} cards · ${formData.carouselCardWidth})`
+                            : RCS_FORMAT_LABELS[formData.format] || "Text Message",
                     },
                     { label: "Category", value: formData.category },
                     {
                       label: "Suggested Actions",
                       value:
                         formData.actions.length > 0
-                          ? formData.actions.map((a) => a.label).join(", ")
+                          ? formData.actions.map((a) => `${a.label} (${a.type})`).join(", ")
                           : "None",
                     },
                     {
@@ -908,8 +1211,8 @@ export default function CreateRcsTemplate() {
             )}
           </div>
 
-          {/* Footer Strip */}
-          <div className="bg-card border-t border-border flex items-center justify-between px-5 py-3 shrink-0">
+          {/* Footer Strip — matching WhatsApp #F0F2F5 */}
+          <div className="bg-[#F0F2F5] border-t border-border flex items-center justify-between px-5 py-3 shrink-0">
             {step > 1 ? (
               <Button variant="link" onClick={() => goStep(step - 1)} className="gap-1.5 px-0">
                 <ArrowLeft className="size-4" />
@@ -919,7 +1222,7 @@ export default function CreateRcsTemplate() {
               <span />
             )}
             <div className="flex items-center gap-3">
-              <Button variant="outline" onClick={handleSaveDraft}>
+              <Button variant="outline" className="bg-card" onClick={handleSaveDraft}>
                 Save as Draft
               </Button>
               <Button onClick={handleNext} className="gap-1.5 min-w-[130px]">
@@ -972,10 +1275,13 @@ export default function CreateRcsTemplate() {
           </div>
 
           <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
-            <div className="scale-[0.58] origin-center">
+            <div className="scale-[0.70] origin-center">
               <RcsPhonePreview
                 step={step}
                 format={formData.format}
+                orientation={formData.orientation}
+                thumbnailAlignment={formData.thumbnailAlignment}
+                carouselCardWidth={formData.carouselCardWidth}
                 cardTitle={formData.cardTitle}
                 body={formData.body}
                 variables={formData.variables}

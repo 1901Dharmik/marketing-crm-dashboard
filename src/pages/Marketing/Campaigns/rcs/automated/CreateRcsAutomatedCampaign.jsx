@@ -1,42 +1,95 @@
 import { useMemo, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Clock,
+  ChevronDown,
+  ChevronUp,
+  Gift,
+  Info,
+  Layers,
+  MessageSquare,
   Pencil,
-  Send,
   Smartphone,
-  Upload,
+  Sparkles,
+  Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import RcsCampaignSuccessCard from "../shared/components/RcsCampaignSuccessCard"
 import RcsPhonePreview from "../shared/components/RcsPhonePreview"
 import RcsWizardTopBar from "../shared/components/RcsWizardTopBar"
 import { RCS_AUTOMATED_TEMPLATES, RCS_FORMAT_LABELS } from "../shared/rcsData"
-import { calculateRcsCost, formatClockTime } from "../shared/rcsUtils"
+import { RCS_LIMITS, RCS_RATES, calculateRcsCost, formatClockTime } from "../shared/rcsUtils"
 import { useRcsStore } from "../shared/useRcsStore"
 
 const STEPS = [
-  { num: 1, label: "Basics" },
-  { num: 2, label: "Message" },
-  { num: 3, label: "Trigger" },
-  { num: 4, label: "Review" },
+  { num: 1, label: "Campaign Basics" },
+  { num: 2, label: "Message Setup" },
+  { num: 3, label: "Schedule & Test" },
+  { num: 4, label: "Review & Launch" },
 ]
 
-const TRIGGER_TIMINGS = [
-  { id: "on_day", label: "On the birthday" },
-  { id: "1_day_before", label: "1 day before" },
-  { id: "3_days_before", label: "3 days before" },
-  { id: "7_days_before", label: "7 days before" },
+const SEND_OFFSETS = ["On the day", "1 Day", "2 Days", "3 Days", "5 Days", "7 Days"]
+const SEND_WHENS = ["before the birthday", "after the birthday"]
+const COUNTRY_CODES = ["+91", "+1", "+44"]
+const ALLOCATIONS = [
+  { label: "₹1,000", amount: 1000 },
+  { label: "₹2,500", amount: 2500 },
+  { label: "₹5,000", amount: 5000 },
+  { label: "₹10,000", amount: 10000 },
+]
+const POS_ITEMS = [
+  "Blueberry cheesecake",
+  "Belgian chocolate cake",
+  "Garlic bread platter",
+  "Artisan cold coffee",
 ]
 
-const BUDGET_PRESETS = [500, 1000, 2500, 5000]
+const FORMAT_OPTIONS = [
+  { id: "rich_card", label: "Rich Card", icon: Sparkles },
+  { id: "carousel", label: "Rich Carousel", icon: Layers },
+  { id: "text", label: "Text Message", icon: MessageSquare },
+]
+
+const inputCls =
+  "h-[34px] rounded-[7px] border-[#D2D6DB] bg-white text-sm text-black placeholder:text-[#979797] focus-visible:border-primary focus-visible:ring-0"
+const selectCls =
+  "h-[34px] rounded-[8px] border-[#D2D6DB] bg-white text-sm text-black focus-visible:border-primary focus-visible:ring-0"
+
+const RequiredLabel = ({ children, ...props }) => (
+  <Label className="mb-2 block text-sm font-semibold text-black" {...props}>
+    {children}
+    <span className="ml-0.5 text-xs text-[#D92D20]">*</span>
+  </Label>
+)
+
+const SectionLabel = ({ children, required }) => (
+  <Label className="mb-2 block text-base font-semibold text-black">
+    {children}
+    {required && <span className="ml-0.5 text-[#D92D20]">*</span>}
+  </Label>
+)
+
+const ErrorText = ({ children }) => (
+  <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-[#D92D20]" role="alert">
+    <AlertCircle className="size-3.5 shrink-0" />
+    {children}
+  </p>
+)
 
 export default function CreateRcsAutomatedCampaign() {
   const navigate = useNavigate()
@@ -50,27 +103,31 @@ export default function CreateRcsAutomatedCampaign() {
 
   const [step, setStep] = useState(1)
   const [maxReached, setMaxReached] = useState(1)
+  const [tried, setTried] = useState(false)
   const [activated, setActivated] = useState(false)
   const [previewMode, setPreviewMode] = useState("rcs")
+  const [detailsOpen, setDetailsOpen] = useState(true)
 
   // Step 1: Basics
   const [campaignName, setCampaignName] = useState(
-    initialTpl?.title || "Birthday Interactive Treat"
+    initialTpl?.title || "Warm Birthday Rich Card"
   )
   const [format, setFormat] = useState(initialTpl?.format || "rich_card")
   const [enableSmsFallback, setEnableSmsFallback] = useState(true)
 
-  // Step 2: Message
-  const [cardTitle, setCardTitle] = useState(
-    initialTpl?.cardTitle || "Happy Birthday Karan!"
-  )
-  const [body, setBody] = useState(
-    initialTpl?.body ||
-      "Hi Karan,\n\nHappy Birthday from all of us at *Sajivan Kitchen*!\n\nEnjoy a complimentary *Blueberry cheesecake* on us.\n\nT&C Apply"
-  )
+  // Step 2: Message Setup (WhatsApp numbered variables + RCS card fields)
+  const [restaurantName, setRestaurantName] = useState("Sajivan Kitchen")
+  const [offerItem, setOfferItem] = useState("Blueberry cheesecake")
+  const [cardTitle, setCardTitle] = useState(initialTpl?.cardTitle || "Happy Birthday Karan!")
   const [media, setMedia] = useState(
     initialTpl?.image
-      ? { url: initialTpl.img || "/whatsapp/postformat.png", type: "image", height: "medium" }
+      ? {
+          url: initialTpl.img || "/whatsapp/postformat.png",
+          name: "birthday-card.png",
+          size: "1.8MB",
+          type: "image",
+          height: "medium",
+        }
       : null
   )
   const [ctaLabel, setCtaLabel] = useState(
@@ -83,33 +140,63 @@ export default function CreateRcsAutomatedCampaign() {
     initialTpl?.quickReplies || ["Book Tonight", "Remind Me Later"]
   )
   const [smsFallback, setSmsFallback] = useState(
-    "Happy Birthday from Sajivan Kitchen! Enjoy a complimentary dessert on your visit."
+    "Happy Birthday from Sajivan Kitchen! Enjoy a complimentary Blueberry cheesecake on your visit."
   )
 
-  // Step 3: Trigger & Test
-  const [triggerTiming, setTriggerTiming] = useState("on_day")
-  const [sendTime, setSendTime] = useState("10:00")
-  const [creditBudget, setCreditBudget] = useState(1000)
+  // Step 3: Schedule & Test
+  const [sendOffset, setSendOffset] = useState("5 Days")
+  const [sendWhen, setSendWhen] = useState("before the birthday")
+  const [sendTime, setSendTime] = useState("09:00")
+  const [cc, setCc] = useState("+91")
   const [testPhone, setTestPhone] = useState("")
+
+  // Step 4: Review & Allocation
+  const [creditBudget, setCreditBudget] = useState(ALLOCATIONS[0].amount)
+
+  const renderedBody = useMemo(() => {
+    const base =
+      initialTpl?.body ||
+      "Hi Karan,\n\nHappy Birthday from all of us at *Sajivan Kitchen*!\n\nTo celebrate your special day, enjoy a complimentary *Blueberry cheesecake* on us.\n\nT&C Apply"
+    return base
+      .replace(/\*Sajivan Kitchen\*/g, `*${restaurantName || "Sajivan Kitchen"}*`)
+      .replace(/\*Blueberry cheesecake\*/g, `*${offerItem || "Blueberry cheesecake"}*`)
+  }, [initialTpl?.body, restaurantName, offerItem])
 
   const unitPricing = useMemo(() => calculateRcsCost({ audienceCount: 1, format }), [format])
   const estimatedMessages = Math.floor(creditBudget / (unitPricing.total || 0.33))
 
+  const stepErrors = useMemo(() => {
+    const errs = {}
+    if (step === 1 && !campaignName.trim()) {
+      errs.campaignName = "Campaign name is required."
+    }
+    if (step === 2) {
+      if (!restaurantName.trim()) errs.restaurantName = "Restaurant name is required."
+      if (format !== "text" && !cardTitle.trim()) errs.cardTitle = "Rich Card title is required."
+      if (!ctaLabel.trim()) errs.ctaLabel = "Call to action label is required."
+    }
+    if (step === 3 && !sendTime) {
+      errs.sendTime = "Select a daily send time."
+    }
+    return errs
+  }, [step, campaignName, restaurantName, format, cardTitle, ctaLabel, sendTime])
+
   const goStep = (target) => {
+    setTried(false)
     setStep(target)
     setMaxReached((m) => Math.max(m, target))
   }
 
   const handleNext = () => {
-    if (step === 1 && !campaignName.trim()) {
-      toast.error("Please enter an automation name.")
+    if (Object.keys(stepErrors).length > 0) {
+      setTried(true)
       return
     }
-    if (step === 2 && !body.trim()) {
-      toast.error("Please enter a message body.")
-      return
+    if (step < STEPS.length) {
+      goStep(step + 1)
+    } else {
+      handleActivate()
     }
-    if (step < 4) goStep(step + 1)
   }
 
   const handleUploadMedia = (e) => {
@@ -117,6 +204,8 @@ export default function CreateRcsAutomatedCampaign() {
     if (!file) return
     setMedia({
       url: URL.createObjectURL(file),
+      name: file.name,
+      size: `${(file.size / (1024 * 1024)).toFixed(1)}MB`,
       type: file.type.startsWith("video/") ? "video" : "image",
       height: "medium",
     })
@@ -129,7 +218,21 @@ export default function CreateRcsAutomatedCampaign() {
       toast.error("Enter a valid 10-digit mobile number.")
       return
     }
-    toast.success(`Test automated RCS sent to +91 ${digits.slice(-10)}.`)
+    toast.success(`Test automated RCS sent to ${cc} ${digits.slice(-10)}.`)
+  }
+
+  const handleSaveDraft = () => {
+    addCampaign({
+      name: campaignName.trim() || "Automated RCS Journey",
+      type: "Automated",
+      format,
+      audience: "Always on",
+      schedule: "Draft",
+      status: "Draft",
+      results: "—",
+    })
+    toast.success("Automated RCS campaign saved as draft.")
+    navigate("/rcs-campaign")
   }
 
   const handleActivate = () => {
@@ -152,429 +255,603 @@ export default function CreateRcsAutomatedCampaign() {
     [ctaLabel, ctaUrl]
   )
 
+  const triggerSummary =
+    sendOffset === "On the day" ? "On the birthday" : `${sendOffset} ${sendWhen}`
+
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-neutral-background">
-      <RcsWizardTopBar
-        steps={STEPS}
-        currentStep={activated ? 5 : step}
-        maxReached={activated ? 4 : maxReached}
-        onStepChange={activated ? undefined : goStep}
-        onExit={() => navigate("/rcs-campaign/automated")}
-      />
+    <div className="relative flex h-screen flex-col overflow-hidden bg-white">
+      {!activated && (
+        <RcsWizardTopBar
+          steps={STEPS}
+          currentStep={step}
+          maxReached={maxReached}
+          onStepChange={goStep}
+          onExit={() => navigate("/rcs-campaign/automated")}
+        />
+      )}
 
       {activated ? (
         <RcsCampaignSuccessCard
-          title="Automation Is Now Live!"
-          subtitle={`"${campaignName}" is actively listening and will automatically deliver verified RCS messages at ${formatClockTime(sendTime)}.`}
+          title="Congratulations!"
+          subtitle={`Your automated RCS campaign "${campaignName}" is now live and will send automatically at ${formatClockTime(sendTime)}.`}
           continueLabel="Back to RCS Dashboard"
           continueTo="/rcs-campaign"
         />
       ) : (
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-            <div className="flex-1 overflow-y-auto px-6 py-6 lg:px-10">
-              <div className="mx-auto max-w-[740px] space-y-6">
-                {/* STEP 1: BASICS */}
-                {step === 1 && (
-                  <>
+        <div className="flex min-h-0 flex-1 items-stretch gap-8 overflow-hidden px-9 py-4">
+          {/* ─── Left Panel (Exact WhatsApp 735px #F9FAFB card + #F1F2F3 sticky footer) ─── */}
+          <div className="flex h-full w-full max-w-[735px] xl:w-[735px] shrink-0 flex-col overflow-hidden rounded-[12px] bg-[#F9FAFB]">
+            <div className="flex-1 min-h-0 overflow-y-auto px-7 pt-7 pb-6">
+              <h1 className="mb-6 text-xl font-semibold leading-7 text-black">
+                {STEPS[step - 1].label}
+              </h1>
+
+              {/* ── STEP 1: CAMPAIGN BASICS ── */}
+              {step === 1 && (
+                <div className="flex flex-col gap-6">
+                  <div className="flex gap-3 rounded-[10px] bg-white px-4 py-3.5">
+                    <span className="shrink-0 text-base leading-5" aria-hidden="true">
+                      💡
+                    </span>
+                    <p className="text-sm leading-5 text-black">
+                      Once this RCS automation is activated, customers will automatically receive
+                      this verified rich message on or before their birthdays — no manual sending
+                      required.
+                    </p>
+                  </div>
+
+                  <div>
+                    <RequiredLabel htmlFor="rcs-auto-name">Campaign Name</RequiredLabel>
+                    <Input
+                      id="rcs-auto-name"
+                      value={campaignName}
+                      onChange={(e) => setCampaignName(e.target.value)}
+                      placeholder="e.g. Warm Birthday Rich Card"
+                      className={`${inputCls} ${
+                        tried && stepErrors.campaignName ? "border-[#D92D20]" : ""
+                      }`}
+                    />
+                    {tried && stepErrors.campaignName && (
+                      <ErrorText>{stepErrors.campaignName}</ErrorText>
+                    )}
+                  </div>
+
+                  <div>
+                    <RequiredLabel>Campaign Type</RequiredLabel>
+                    <Badge
+                      variant="outline"
+                      className="h-[34px] gap-2 rounded-full border-[#D2D6DB] bg-white px-3.5 text-sm font-medium text-black"
+                    >
+                      <Gift className="size-4 text-[#646464]" />
+                      {initialTpl?.badge || "Free Item"}
+                    </Badge>
+                  </div>
+
+                  <div>
+                    <RequiredLabel>RCS Format</RequiredLabel>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      {FORMAT_OPTIONS.map((opt) => {
+                        const Icon = opt.icon
+                        const active = format === opt.id
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setFormat(opt.id)}
+                            className={`flex items-center justify-between rounded-[10px] border px-3.5 py-3 text-left transition-colors cursor-pointer ${
+                              active
+                                ? "border-[#3A84EC] bg-[#F0F6FF]"
+                                : "border-[#D2D6DB] bg-white hover:border-[#3A84EC]/60"
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 text-sm font-semibold text-black">
+                              <Icon
+                                className={`size-4 ${active ? "text-[#3A84EC]" : "text-[#646464]"}`}
+                              />
+                              {opt.label}
+                            </span>
+                            <span className="text-xs font-medium tabular-nums text-[#646464]">
+                              ₹{RCS_RATES[opt.id].toFixed(2)}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 rounded-[10px] border border-[#D2D6DB] bg-white px-4 py-3.5">
                     <div>
-                      <h1 className="text-xl font-semibold text-foreground">
-                        Automated Campaign Basics
-                      </h1>
-                      <p className="mt-1 text-sm text-neutral-content">
-                        Configure your always-on RCS automation identity and delivery format.
+                      <p className="text-sm font-semibold text-black">Automatic SMS Fallback</p>
+                      <p className="mt-0.5 text-xs text-[#646464]">
+                        Fallback to standard SMS automatically if RCS is unavailable on the device.
                       </p>
                     </div>
+                    <Switch
+                      checked={enableSmsFallback}
+                      onCheckedChange={setEnableSmsFallback}
+                      aria-label="Enable SMS fallback"
+                    />
+                  </div>
+                </div>
+              )}
 
-                    <div className="space-y-5 rounded-xl border border-border bg-card p-5">
-                      <div className="space-y-2">
-                        <Label htmlFor="rcs-auto-name">
-                          Automation Name <span className="text-error-content">*</span>
-                        </Label>
-                        <Input
-                          id="rcs-auto-name"
-                          value={campaignName}
-                          onChange={(e) => setCampaignName(e.target.value)}
-                          placeholder="e.g. Birthday Interactive Treat"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label>RCS Format</Label>
-                        <div className="flex flex-wrap gap-2.5">
-                          {Object.entries(RCS_FORMAT_LABELS).map(([key, label]) => (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() => setFormat(key)}
-                              className={`rounded-lg border px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                                format === key
-                                  ? "border-primary bg-primary-light text-primary"
-                                  : "border-border bg-background text-foreground hover:bg-muted"
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-neutral-background px-4 py-3.5">
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">
-                            Enable SMS Fallback
-                          </p>
-                          <p className="text-xs text-neutral-content">
-                            Automatically send an SMS if a customer&apos;s device cannot receive RCS.
-                          </p>
-                        </div>
-                        <Switch
-                          checked={enableSmsFallback}
-                          onCheckedChange={setEnableSmsFallback}
-                          aria-label="Enable SMS fallback"
-                        />
-                      </div>
+              {/* ── STEP 2: MESSAGE SETUP (WhatsApp Numbered Variables + RCS Card) ── */}
+              {step === 2 && (
+                <div className="flex flex-col gap-6">
+                  {/* Variable 1: Customer Name (disabled from DB) */}
+                  <div>
+                    <div className="mb-2 flex items-center gap-2.5">
+                      <span className="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-[#DEE2E5] text-xs font-semibold text-black">
+                        1
+                      </span>
+                      <Label className="m-0 text-base font-semibold text-black">
+                        Customer Name<span className="text-[#D92D20]">*</span>
+                      </Label>
                     </div>
-                  </>
-                )}
+                    <Input
+                      disabled
+                      value="Karan"
+                      className={`${inputCls} disabled:bg-[#F1F2F3] disabled:text-[#979797]`}
+                    />
+                    <p className="mt-2 flex items-start gap-1.5 text-sm leading-5 text-[#979797]">
+                      <Info className="mt-0.5 size-4 shrink-0" />
+                      Customer data is directly fetched from your database and so it cannot be edited.
+                    </p>
+                  </div>
 
-                {/* STEP 2: MESSAGE */}
-                {step === 2 && (
-                  <>
+                  {/* Variable 2: Restaurant Name */}
+                  <div>
+                    <div className="mb-2 flex items-center gap-2.5">
+                      <span className="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-[#DEE2E5] text-xs font-semibold text-black">
+                        2
+                      </span>
+                      <Label htmlFor="rcs-auto-rest" className="m-0 text-base font-semibold text-black">
+                        Restaurant Name<span className="text-[#D92D20]">*</span>
+                      </Label>
+                    </div>
+                    <Input
+                      id="rcs-auto-rest"
+                      value={restaurantName}
+                      onChange={(e) => setRestaurantName(e.target.value)}
+                      placeholder="Sajivan Kitchen"
+                      className={`${inputCls} ${
+                        tried && stepErrors.restaurantName ? "border-[#D92D20]" : ""
+                      }`}
+                    />
+                    {tried && stepErrors.restaurantName && (
+                      <ErrorText>{stepErrors.restaurantName}</ErrorText>
+                    )}
+                  </div>
+
+                  {/* Variable 3: Free Item from POS */}
+                  <div>
+                    <div className="mb-2 flex items-center gap-2.5">
+                      <span className="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-[#DEE2E5] text-xs font-semibold text-black">
+                        3
+                      </span>
+                      <Label className="m-0 text-base font-semibold text-black">
+                        Add free &quot;Item&quot; from your POS<span className="text-[#D92D20]">*</span>
+                      </Label>
+                    </div>
+                    <Select value={offerItem} onValueChange={setOfferItem}>
+                      <SelectTrigger className={`w-full ${selectCls}`}>
+                        <SelectValue placeholder="Select POS item" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {POS_ITEMS.map((item) => (
+                          <SelectItem key={item} value={item} className="text-sm">
+                            {item}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {format !== "text" && (
                     <div>
-                      <h1 className="text-xl font-semibold text-foreground">
-                        Customize Automated RCS Message
-                      </h1>
-                      <p className="mt-1 text-sm text-neutral-content">
-                        Edit the verified card copy, media banner, and suggested action link.
-                      </p>
-                    </div>
-
-                    <div className="space-y-5 rounded-xl border border-border bg-card p-5">
-                      {format !== "text" && (
-                        <div className="space-y-2">
-                          <Label htmlFor="rcs-auto-title">Rich Card Title</Label>
-                          <Input
-                            id="rcs-auto-title"
-                            value={cardTitle}
-                            onChange={(e) => setCardTitle(e.target.value)}
-                          />
-                        </div>
+                      <RequiredLabel htmlFor="rcs-auto-card-title">Rich Card Title</RequiredLabel>
+                      <Input
+                        id="rcs-auto-card-title"
+                        value={cardTitle}
+                        maxLength={RCS_LIMITS.cardTitle}
+                        onChange={(e) => setCardTitle(e.target.value)}
+                        className={`${inputCls} ${
+                          tried && stepErrors.cardTitle ? "border-[#D92D20]" : ""
+                        }`}
+                      />
+                      {tried && stepErrors.cardTitle && (
+                        <ErrorText>{stepErrors.cardTitle}</ErrorText>
                       )}
+                    </div>
+                  )}
 
-                      <div className="space-y-2">
-                        <Label htmlFor="rcs-auto-body">
-                          Message Body <span className="text-error-content">*</span>
-                        </Label>
-                        <Textarea
-                          id="rcs-auto-body"
-                          rows={5}
-                          value={body}
-                          onChange={(e) => setBody(e.target.value)}
-                        />
-                      </div>
-
-                      {format === "rich_card" && (
-                        <div className="flex flex-wrap items-center gap-3">
-                          <input
-                            ref={fileRef}
-                            type="file"
-                            accept="image/*,video/*"
-                            className="hidden"
-                            onChange={handleUploadMedia}
+                  {/* Media Upload Card (Exact WhatsApp thumbnail style) */}
+                  {format === "rich_card" && (
+                    <div>
+                      <RequiredLabel>Media</RequiredLabel>
+                      <input
+                        ref={fileRef}
+                        type="file"
+                        accept="image/*,video/*"
+                        className="hidden"
+                        onChange={handleUploadMedia}
+                      />
+                      {media ? (
+                        <div className="flex items-center gap-3 rounded-[10px] border border-[#D2D6DB] bg-white px-4 py-3">
+                          <img
+                            src={media.url}
+                            alt=""
+                            className="size-[48px] shrink-0 rounded-[8px] object-cover"
                           />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium text-black">
+                              {media.name || "birthday-card.png"}
+                            </p>
+                            <p className="text-xs text-[#646464]">{media.size || "1.8MB"}</p>
+                          </div>
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="gap-1.5"
+                            className="h-8 text-xs"
                             onClick={() => fileRef.current?.click()}
                           >
-                            <Upload className="size-3.5" />
-                            Change Media
+                            Replace
                           </Button>
-                          {media?.url && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="text-error-content hover:text-error-content"
-                              onClick={() => setMedia(null)}
-                            >
-                              Remove Media
-                            </Button>
-                          )}
-                        </div>
-                      )}
-
-                      <div className="grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-2">
-                        <div className="space-y-1.5">
-                          <Label htmlFor="rcs-auto-cta">Suggested Action Label</Label>
-                          <Input
-                            id="rcs-auto-cta"
-                            value={ctaLabel}
-                            onChange={(e) => setCtaLabel(e.target.value)}
-                            placeholder="Claim Birthday Treat"
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label htmlFor="rcs-auto-url">Action URL</Label>
-                          <Input
-                            id="rcs-auto-url"
-                            value={ctaUrl}
-                            onChange={(e) => setCtaUrl(e.target.value)}
-                            placeholder="https://sajivan.in/birthday"
-                          />
-                        </div>
-                      </div>
-
-                      {enableSmsFallback && (
-                        <div className="space-y-1.5 border-t border-border pt-4">
-                          <Label htmlFor="rcs-auto-sms">SMS Fallback Text</Label>
-                          <Textarea
-                            id="rcs-auto-sms"
-                            rows={2}
-                            value={smsFallback}
-                            onChange={(e) => setSmsFallback(e.target.value)}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  </>
-                )}
-
-                {/* STEP 3: TRIGGER & BUDGET */}
-                {step === 3 && (
-                  <>
-                    <div>
-                      <h1 className="text-xl font-semibold text-foreground">
-                        Trigger Schedule &amp; Credit Budget
-                      </h1>
-                      <p className="mt-1 text-sm text-neutral-content">
-                        Decide when the automated RCS triggers and allocate monthly credits.
-                      </p>
-                    </div>
-
-                    <div className="space-y-5 rounded-xl border border-border bg-card p-5">
-                      <div className="space-y-2">
-                        <Label>When should this RCS send?</Label>
-                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                          {TRIGGER_TIMINGS.map((t) => (
-                            <button
-                              key={t.id}
-                              type="button"
-                              onClick={() => setTriggerTiming(t.id)}
-                              className={`rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
-                                triggerTiming === t.id
-                                  ? "border-primary bg-primary-light text-primary"
-                                  : "border-border bg-background text-foreground hover:bg-muted"
-                              }`}
-                            >
-                              {t.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div className="space-y-1.5">
-                          <Label htmlFor="rcs-auto-time">Daily Send Time</Label>
-                          <div className="relative">
-                            <Clock className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-neutral-content" />
-                            <Input
-                              id="rcs-auto-time"
-                              type="time"
-                              value={sendTime}
-                              onChange={(e) => setSendTime(e.target.value)}
-                              className="pl-9"
-                            />
-                          </div>
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label>Credit Allocation</Label>
-                          <div className="flex flex-wrap gap-2">
-                            {BUDGET_PRESETS.map((amt) => (
-                              <button
-                                key={amt}
-                                type="button"
-                                onClick={() => setCreditBudget(amt)}
-                                className={`rounded-lg border px-3 py-2 text-xs font-semibold tabular-nums cursor-pointer ${
-                                  creditBudget === amt
-                                    ? "border-primary bg-primary-light text-primary"
-                                    : "border-border bg-background text-foreground hover:bg-muted"
-                                }`}
-                              >
-                                {amt.toLocaleString("en-IN")}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-3 border-t border-border pt-4">
-                        <Label htmlFor="rcs-auto-test-phone">Send Test RCS Preview</Label>
-                        <div className="flex flex-wrap gap-2">
-                          <div className="flex items-center rounded-md border border-border bg-neutral-background px-3 text-sm text-neutral-content">
-                            +91
-                          </div>
-                          <Input
-                            id="rcs-auto-test-phone"
-                            value={testPhone}
-                            onChange={(e) => setTestPhone(e.target.value)}
-                            placeholder="98765 43210"
-                            className="flex-1 min-w-[180px]"
-                          />
                           <Button
                             type="button"
                             variant="outline"
-                            className="gap-1.5"
-                            onClick={handleSendTest}
+                            size="icon"
+                            aria-label="Remove media"
+                            onClick={() => setMedia(null)}
                           >
-                            <Send className="size-3.5" />
-                            Send Test
+                            <Trash2 className="size-4" />
                           </Button>
                         </div>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {/* STEP 4: REVIEW & ACTIVATE */}
-                {step === 4 && (
-                  <>
-                    <div>
-                      <h1 className="text-xl font-semibold text-foreground">
-                        Review &amp; Activate Automation
-                      </h1>
-                      <p className="mt-1 text-sm text-neutral-content">
-                        Confirm trigger rules and per-message RCS cost before turning this journey on.
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => fileRef.current?.click()}
+                          className="flex h-[64px] w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-[#979797] bg-white text-sm font-medium text-[#646464] hover:border-primary hover:text-primary cursor-pointer"
+                        >
+                          <Gift className="size-4" /> Add rich card image
+                        </button>
+                      )}
+                      <p className="mt-2 flex items-start gap-1.5 text-sm leading-5 text-[#979797]">
+                        <Info className="mt-0.5 size-4 shrink-0" />
+                        Recommended size 1440 × 720 px in JPG, PNG, or MP4 up to max size of 10MB.
                       </p>
                     </div>
+                  )}
 
-                    <div className="space-y-4">
-                      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                        <div className="rounded-xl border border-border bg-card p-4">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold uppercase tracking-wide text-neutral-content">
-                              Automation
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => goStep(1)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
-                            >
-                              <Pencil className="size-3" /> Edit
-                            </button>
-                          </div>
-                          <p className="mt-1.5 text-sm font-semibold text-foreground">
-                            {campaignName}
-                          </p>
-                          <p className="mt-0.5 text-xs text-neutral-content">
-                            {RCS_FORMAT_LABELS[format]} ·{" "}
-                            {enableSmsFallback ? "SMS Fallback On" : "RCS Only"}
-                          </p>
-                        </div>
+                  {/* Call to Action */}
+                  <div>
+                    <RequiredLabel>Suggested Action</RequiredLabel>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Input
+                        value={ctaLabel}
+                        maxLength={RCS_LIMITS.chipLabel}
+                        placeholder="Claim Birthday Treat"
+                        onChange={(e) => setCtaLabel(e.target.value)}
+                        className={`${inputCls} ${
+                          tried && stepErrors.ctaLabel ? "border-[#D92D20]" : ""
+                        }`}
+                      />
+                      <Input
+                        value={ctaUrl}
+                        placeholder="https://sajivan.in/birthday"
+                        onChange={(e) => setCtaUrl(e.target.value)}
+                        className={inputCls}
+                      />
+                    </div>
+                    {tried && stepErrors.ctaLabel && <ErrorText>{stepErrors.ctaLabel}</ErrorText>}
+                  </div>
 
-                        <div className="rounded-xl border border-border bg-card p-4">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold uppercase tracking-wide text-neutral-content">
-                              Trigger Schedule
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => goStep(3)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
-                            >
-                              <Pencil className="size-3" /> Edit
-                            </button>
-                          </div>
-                          <p className="mt-1.5 text-sm font-semibold text-foreground">
-                            {TRIGGER_TIMINGS.find((t) => t.id === triggerTiming)?.label}
-                          </p>
-                          <p className="mt-0.5 text-xs text-neutral-content">
-                            Dispatches daily at {formatClockTime(sendTime)}
-                          </p>
-                        </div>
+                  {enableSmsFallback && (
+                    <div>
+                      <Label htmlFor="rcs-auto-sms" className="mb-2 block text-sm font-semibold text-black">
+                        SMS Fallback Text
+                      </Label>
+                      <Textarea
+                        id="rcs-auto-sms"
+                        rows={2}
+                        value={smsFallback}
+                        onChange={(e) => setSmsFallback(e.target.value)}
+                        className="rounded-[10px] border-[#D2D6DB] bg-white text-sm text-black focus-visible:border-primary focus-visible:ring-0"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ── STEP 3: SCHEDULE & TEST (Exact WhatsApp Style) ── */}
+              {step === 3 && (
+                <div className="flex flex-col gap-6">
+                  <div>
+                    <SectionLabel required>When do you wish to send the message?</SectionLabel>
+                    <div className="flex flex-wrap gap-3">
+                      <Select value={sendOffset} onValueChange={setSendOffset}>
+                        <SelectTrigger className={`w-[200px] ${selectCls}`}>
+                          <SelectValue placeholder="Select" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {SEND_OFFSETS.map((o) => (
+                            <SelectItem key={o} value={o} className="text-sm">
+                              {o}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {sendOffset !== "On the day" && (
+                        <Select value={sendWhen} onValueChange={setSendWhen}>
+                          <SelectTrigger className={`flex-1 min-w-[200px] ${selectCls}`}>
+                            <SelectValue placeholder="Select" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {SEND_WHENS.map((o) => (
+                              <SelectItem key={o} value={o} className="text-sm">
+                                {o}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <SectionLabel required>What time do you wish to send this message?</SectionLabel>
+                    <Input
+                      type="time"
+                      value={sendTime}
+                      onChange={(e) => setSendTime(e.target.value)}
+                      className={`w-[200px] ${selectCls}`}
+                    />
+                    {tried && stepErrors.sendTime && <ErrorText>{stepErrors.sendTime}</ErrorText>}
+                  </div>
+
+                  <hr className="border-[#D2D6DB]" />
+
+                  <div>
+                    <SectionLabel>
+                      On which phone number do you want to test the campaign?
+                    </SectionLabel>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex">
+                        <Select value={cc} onValueChange={setCc}>
+                          <SelectTrigger className="h-[36px] w-[72px] rounded-r-none border-r-0 border-[#D2D6DB] bg-white text-sm text-black focus-visible:border-primary focus-visible:ring-0">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {COUNTRY_CODES.map((c) => (
+                              <SelectItem key={c} value={c} className="text-sm">
+                                {c}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Input
+                          value={testPhone}
+                          placeholder="98765 12123"
+                          onChange={(e) => setTestPhone(e.target.value)}
+                          className="h-[36px] w-[240px] rounded-l-none border-[#D2D6DB] bg-white text-sm text-black placeholder:text-[#979797] focus-visible:border-primary focus-visible:ring-0"
+                        />
                       </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-[36px] bg-white px-6"
+                        onClick={handleSendTest}
+                      >
+                        Test Now
+                      </Button>
+                    </div>
+                    <p className="mt-2 flex items-start gap-1.5 text-sm leading-5 text-[#979797]">
+                      <Info className="mt-0.5 size-4 shrink-0" />
+                      The following message will be sent just for testing purposes. No data will be
+                      recorded for it.
+                    </p>
+                  </div>
+                </div>
+              )}
 
-                      <div className="rounded-xl border border-border bg-card p-5">
-                        <div className="flex items-center justify-between border-b border-border pb-3">
-                          <h2 className="text-sm font-semibold text-foreground">
-                            Automated Credit Allocation
-                          </h2>
-                          <span className="text-xs text-neutral-content">
-                            Wallet:{" "}
-                            <strong className="tabular-nums text-foreground">
-                              {availableCredits.toLocaleString("en-IN")} credits
-                            </strong>
-                          </span>
-                        </div>
-                        <div className="mt-3 space-y-2 text-sm">
-                          <div className="flex justify-between text-neutral-content">
-                            <span>Rate per RCS ({RCS_FORMAT_LABELS[format]} incl. 18% GST)</span>
-                            <span className="tabular-nums text-foreground">
-                              ₹{unitPricing.total.toFixed(2)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between text-neutral-content">
-                            <span>Allocated Credit Pool</span>
-                            <span className="tabular-nums text-foreground">
-                              {creditBudget.toLocaleString("en-IN")} credits
-                            </span>
-                          </div>
-                          <div className="flex justify-between border-t border-border pt-2.5 text-base font-semibold text-foreground">
-                            <span>Estimated Automated Sends</span>
-                            <span className="tabular-nums text-primary">
-                              ~{estimatedMessages.toLocaleString("en-IN")} messages
-                            </span>
-                          </div>
-                        </div>
+              {/* ── STEP 4: REVIEW & LAUNCH (Exact WhatsApp Collapsible Details + Cost + Allocation) ── */}
+              {step === 4 && (
+                <div className="flex flex-col gap-5">
+                  {/* Collapsible Campaign Details */}
+                  <div className="rounded-[10px] bg-white">
+                    <div className="flex items-center justify-between px-5 py-4">
+                      <span className="text-base font-semibold text-black">Campaign Details</span>
+                      <div className="flex items-center gap-3">
+                        {detailsOpen && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-[34px] gap-2 rounded-[10px] border-[#D2D6DB] px-4 text-sm font-medium text-black"
+                            onClick={() => goStep(1)}
+                          >
+                            Edit <Pencil className="size-3.5 text-[#646464]" />
+                          </Button>
+                        )}
+                        <button
+                          type="button"
+                          aria-label="Toggle campaign details"
+                          onClick={() => setDetailsOpen((o) => !o)}
+                          className="cursor-pointer"
+                        >
+                          {detailsOpen ? (
+                            <ChevronUp className="size-5 text-black" />
+                          ) : (
+                            <ChevronDown className="size-5 text-black" />
+                          )}
+                        </button>
                       </div>
                     </div>
-                  </>
-                )}
-              </div>
+                    {detailsOpen && (
+                      <div className="flex flex-col gap-4 border-t border-[#EBEDEE] px-5 py-4">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                          <div>
+                            <p className="text-xs text-[#646464]">Campaign Name</p>
+                            <p className="mt-0.5 text-sm font-semibold text-black">{campaignName}</p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-[#646464]">RCS Format &amp; Fallback</p>
+                            <p className="mt-0.5 text-sm font-semibold text-black">
+                              {RCS_FORMAT_LABELS[format]} ·{" "}
+                              {enableSmsFallback ? "SMS Fallback On" : "RCS Only"}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-[#646464]">Restaurant Name</p>
+                            <p className="mt-0.5 text-sm font-semibold text-black">
+                              {restaurantName}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-[#646464]">Complimentary POS Item</p>
+                            <p className="mt-0.5 text-sm font-semibold text-black">{offerItem}</p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-[#646464]">When to Send</p>
+                            <p className="mt-0.5 text-sm font-semibold text-black">
+                              {triggerSummary}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-[#646464]">Daily Send Time</p>
+                            <p className="mt-0.5 text-sm font-semibold text-black">
+                              {formatClockTime(sendTime)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Total Cost for Message */}
+                  <div className="rounded-[10px] bg-white px-5 py-4">
+                    <p className="mb-4 text-base font-semibold text-black">
+                      Total Cost for Message
+                    </p>
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-[#646464]">
+                        Cost per RCS ({RCS_FORMAT_LABELS[format]})
+                      </span>
+                      <span className="text-sm font-medium tabular-nums text-black">
+                        ₹{unitPricing.unitCost.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between">
+                      <span className="text-sm text-[#646464]">GST per message (18%)</span>
+                      <span className="text-sm font-medium tabular-nums text-black">
+                        ₹{unitPricing.gstPerMessage.toFixed(4)}
+                      </span>
+                    </div>
+                    <hr className="my-4 border-[#EBEDEE]" />
+                    <div className="flex items-center justify-between">
+                      <span className="text-base font-semibold text-black">Total per message</span>
+                      <span className="text-lg font-bold tabular-nums text-black">
+                        ₹{unitPricing.total.toFixed(3)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Credit Balance + Radio Allocation (Exact WhatsApp Style) */}
+                  <div className="rounded-[10px] bg-white px-5 py-4">
+                    <p className="mb-4 text-base font-semibold text-black">Credit Balance</p>
+                    <div className="flex items-center justify-between rounded-[8px] bg-[#F1F2F3] px-4 py-3">
+                      <span className="text-sm text-black">Available RCS Credit Balance</span>
+                      <span className="text-lg font-semibold tabular-nums text-black">
+                        {availableCredits.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <p className="mb-3 mt-5 text-sm font-semibold text-black">
+                      How much budget would you like to allocate for this automated campaign?
+                    </p>
+                    <div className="flex flex-wrap gap-3">
+                      {ALLOCATIONS.map((a) => (
+                        <label
+                          key={a.label}
+                          className={`flex cursor-pointer items-center gap-2 rounded-[10px] border px-4 py-3 text-sm font-medium text-black ${
+                            creditBudget === a.amount ? "border-[#039855]" : "border-[#D2D6DB]"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="rcs-auto-allocation"
+                            checked={creditBudget === a.amount}
+                            onChange={() => setCreditBudget(a.amount)}
+                            className="size-4 accent-[#039855]"
+                          />
+                          {a.label}
+                        </label>
+                      ))}
+                    </div>
+                    <p className="mt-3 text-xs text-[#646464]">
+                      Covers approximately{" "}
+                      <strong className="tabular-nums text-black">
+                        {estimatedMessages.toLocaleString("en-IN")}
+                      </strong>{" "}
+                      automated RCS deliveries.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Bottom bar */}
-            <div className="flex h-[68px] shrink-0 items-center justify-between border-t border-border bg-card px-6 lg:px-10">
-              <div>
-                {step > 1 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="gap-1.5"
-                    onClick={() => goStep(step - 1)}
-                  >
-                    <ArrowLeft className="size-4" />
-                    Back
-                  </Button>
-                )}
-              </div>
-              {step < 4 ? (
-                <Button type="button" className="gap-1.5 px-6" onClick={handleNext}>
-                  Continue
-                  <ArrowRight className="size-4" />
+            {/* ─── Pinned Footer Strip (Exact WhatsApp #F1F2F3 bar) ─── */}
+            <div className="flex shrink-0 items-center justify-between bg-[#F1F2F3] px-5 py-3">
+              {step > 1 ? (
+                <Button variant="link" onClick={() => goStep(step - 1)}>
+                  <ArrowLeft className="size-4" /> Back
                 </Button>
               ) : (
-                <Button type="button" className="gap-1.5 px-6" onClick={handleActivate}>
-                  Activate Automation
-                  <ArrowRight className="size-4" />
-                </Button>
+                <span />
               )}
+              <div className="flex items-center gap-3">
+                <Button
+                  type="button"
+                  variant={step === STEPS.length ? "outline" : "secondary"}
+                  className="px-6"
+                  onClick={handleSaveDraft}
+                >
+                  Save as Draft
+                </Button>
+                <Button type="button" className="gap-2 px-6" onClick={handleNext}>
+                  {step === STEPS.length ? "Activate Campaign" : "Next"}
+                  {step !== STEPS.length && <ArrowRight className="size-4" />}
+                </Button>
+              </div>
             </div>
           </div>
 
-          {/* Right: Live Phone Preview */}
-          <div className="hidden lg:flex w-[400px] shrink-0 flex-col items-center justify-center border-l border-border bg-card px-4 py-4">
-            <div className="mb-3 flex items-center gap-1 rounded-full border border-border bg-neutral-background p-1">
+          {/* ─── Right Panel: Warning Banner + Live RCS / SMS Phone Preview (Exact WhatsApp Automated Layout) ─── */}
+          <div className="hidden xl:flex flex-1 h-full min-w-0 flex-col items-center gap-3 overflow-hidden">
+            {/* Message Preview Banner (Exact WhatsApp yellow info bar) */}
+            <div className="flex w-full max-w-[540px] shrink-0 items-start justify-between gap-3 rounded-lg bg-[#FFF8E5] p-2.5 shadow-2xs">
+              <div className="flex items-start gap-2.5">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white shadow-[0px_1.5px_3px_rgba(0,0,0,0.08)]">
+                  <Info className="size-4 text-[#DC9203]" />
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <p className="text-xs font-semibold text-black">Message Preview</p>
+                  <p className="text-xs text-[#646464]">
+                    This is how your automated campaign will appear in Google Messages (RCS).
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* RCS / SMS toggle */}
+            <div className="flex shrink-0 items-center gap-1 rounded-full border border-[#D2D6DB] bg-[#F9FAFB] p-1">
               <button
                 type="button"
                 onClick={() => setPreviewMode("rcs")}
                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                   previewMode === "rcs"
                     ? "bg-primary text-primary-foreground"
-                    : "text-neutral-content hover:text-foreground"
+                    : "text-[#646464] hover:text-black"
                 }`}
               >
                 <Smartphone className="size-3.5" />
@@ -586,19 +863,20 @@ export default function CreateRcsAutomatedCampaign() {
                 className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                   previewMode === "sms"
                     ? "bg-primary text-primary-foreground"
-                    : "text-neutral-content hover:text-foreground"
+                    : "text-[#646464] hover:text-black"
                 }`}
               >
                 SMS Fallback
               </button>
             </div>
 
-            <div className="flex h-[540px] w-[270px] items-center justify-center overflow-hidden">
-              <div className="scale-[0.72] origin-center">
+            <div className="flex flex-1 min-h-0 w-full items-center justify-center overflow-hidden">
+              <div className="scale-[0.62] 2xl:scale-[0.7] origin-center">
                 <RcsPhonePreview
+                  brandName={restaurantName || "Sajivan Kitchen"}
                   format={format}
                   cardTitle={cardTitle}
-                  body={body}
+                  body={renderedBody}
                   media={format === "rich_card" ? media : null}
                   carouselCards={initialTpl?.carouselCards || []}
                   actions={previewActions}

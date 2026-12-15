@@ -93,7 +93,7 @@ function SegmentedTabs({ active, onChange }) {
     <div
       role="tablist"
       aria-label="RCS dashboard sections"
-      className="flex items-center p-1 rounded-full border border-border bg-card"
+      className="flex items-center p-1.5 rounded-full border border-[#D2D6DB] bg-white"
     >
       {[
         { key: "campaigns", label: "Campaigns" },
@@ -200,6 +200,13 @@ export default function RcsCampaignDashboard({ initialTab = "campaigns" }) {
     navigate(tab === "templates" ? "/rcs-campaign/templates" : "/rcs-campaign")
   }
 
+  const resolveDetailId = (campaign) => {
+    const n = String(campaign?.name || "").toLowerCase()
+    if (n.includes("carousel") || n.includes("weekend")) return "rcs-perf-2"
+    if (n.includes("birthday")) return "rcs-perf-3"
+    return "rcs-perf-1"
+  }
+
   const handleCampaignPrimaryAction = (campaign) => {
     if (campaign.action === "Top Up") {
       topUpCredits(1000)
@@ -222,7 +229,7 @@ export default function RcsCampaignDashboard({ initialTab = "campaigns" }) {
       return
     }
     if (campaign.action === "View") {
-      navigate("/rcs-campaign/details", { state: { campaignId: "rcs-perf-1" } })
+      navigate("/rcs-campaign/details", { state: { campaignId: resolveDetailId(campaign) } })
       return
     }
     navigate("/rcs-campaign/performance")
@@ -269,9 +276,9 @@ export default function RcsCampaignDashboard({ initialTab = "campaigns" }) {
         }
 
   return (
-    <div className="h-full overflow-y-auto bg-background">
+    <div className="h-full overflow-y-auto bg-white">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-card">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-white">
         <div className="flex items-center gap-2">
           <h1 className="text-[20px] font-semibold text-foreground leading-[28px]">
             RCS Campaigns
@@ -287,10 +294,10 @@ export default function RcsCampaignDashboard({ initialTab = "campaigns" }) {
         </div>
       </div>
 
-      <div className="p-4 space-y-10">
+      <div className="p-4 space-y-12">
         {/* Hero Banner + Campaign Type Cards */}
         <div className="space-y-4">
-          <div className="relative flex items-center justify-between gap-4 overflow-hidden rounded-xl bg-gradient-to-r from-[#E6F0FF] via-[#EBF4FF] to-[#CBE6FF] min-h-[248px]">
+          <div className="relative flex items-center justify-between gap-4 overflow-hidden rounded-xl bg-gradient-to-r from-[#E6F0FF] via-[#EBF4FF] to-[#CBE6FF] min-h-[256px]">
             <div className="relative z-10 flex flex-col gap-1 p-6 max-w-[680px]">
               <h2 className="text-[20px] font-semibold leading-[28px] text-foreground">
                 <span className="text-prediction-header">Interactive RCS Rich Cards</span> — Turn Every Message Into a Verified Brand Experience
@@ -298,20 +305,12 @@ export default function RcsCampaignDashboard({ initialTab = "campaigns" }) {
               <p className="mt-1 text-base text-neutral-content leading-6">
                 Send verified business messages with rich carousels, one-tap action buttons, quick reply chips, and automatic SMS fallback right inside Google Messages.
               </p>
-              <div className="mt-5 flex flex-wrap items-center gap-3">
+              <div className="mt-5">
                 <Button
                   size="sm"
                   onClick={() => navigate("/rcs-campaign/create")}
                 >
                   Create Campaign
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="bg-card"
-                  onClick={() => navigate("/rcs-campaign/templates/create")}
-                >
-                  Build Rich Template
                 </Button>
               </div>
             </div>
@@ -511,7 +510,7 @@ export default function RcsCampaignDashboard({ initialTab = "campaigns" }) {
                                 <DropdownMenuItem
                                   onClick={() =>
                                     navigate("/rcs-campaign/details", {
-                                      state: { campaignId: "rcs-perf-1" },
+                                      state: { campaignId: resolveDetailId(c) },
                                     })
                                   }
                                 >
@@ -591,9 +590,12 @@ export default function RcsCampaignDashboard({ initialTab = "campaigns" }) {
                           <div className="line-clamp-2">{t.body}</div>
                         </TableCell>
                         <TableCell className={CELL}>
-                          <span className="text-xs font-medium text-neutral-content">
+                          <Badge
+                            variant="secondary"
+                            className="rounded-md text-xs font-medium text-neutral-content"
+                          >
                             {t.category}
-                          </span>
+                          </Badge>
                         </TableCell>
                         <TableCell className={CELL}>{statusBadge(t.status)}</TableCell>
                         <TableCell className={`${CELL} text-xs text-neutral-content tabular-nums`}>
@@ -678,6 +680,9 @@ export default function RcsCampaignDashboard({ initialTab = "campaigns" }) {
                 <div className="scale-[0.58] origin-center">
                   <RcsPhonePreview
                     format={previewTemplate.format}
+                    orientation={previewTemplate.orientation || "vertical"}
+                    thumbnailAlignment={previewTemplate.thumbnailAlignment || "left"}
+                    carouselCardWidth={previewTemplate.carouselCardWidth || "medium"}
                     cardTitle={previewTemplate.cardTitle}
                     body={previewTemplate.body}
                     variables={previewTemplate.variables || []}
