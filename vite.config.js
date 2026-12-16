@@ -5,10 +5,10 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig(({ command }) => ({
-  server: {
-    port: 3000,
-    host: "0.0.0.0",
-  },
+  // server: {
+  //   port: 3000,
+  //   host: "0.0.0.0",
+  // },
   optimizeDeps: {
     holdUntilCrawlEnd: false,
   },

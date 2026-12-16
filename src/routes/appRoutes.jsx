@@ -11,6 +11,7 @@ import DomainList from "@/pages/Marketing/Settings/Domains/DomainList"
 import DomainDetail from "@/pages/Marketing/Settings/Domains/DomainDetail"
 import AddDomain from "@/pages/Marketing/Settings/Domains/AddDomain"
 import Segments from "@/pages/Marketing/Audience/Segments/Segments"
+import FormBuilder from "@/pages/Marketing/Forms"
 import ContactsInsights from "@/pages/Marketing/Audience/Insights/ContactsInsights"
 import Roles from "@/pages/Roles/Roles"
 import Leads from "@/pages/Sales/Leads"
@@ -131,6 +132,7 @@ const AppRoutes = createBrowserRouter([
                     ],
                   },
                   { path: "segments", element: <Segments /> },
+                  { path: "forms", element: <FormBuilder /> },
                   { path: "insights", element: <ContactsInsights /> },
                 ],
               },

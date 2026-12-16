@@ -1,4 +1,5 @@
 import { createColumn, createElement, createSection, DEFAULT_LAYOUT, DEFAULT_THEME, uid } from "./emailModel"
+import { buildReactEmailCatalogTemplates } from "./reactEmailCatalog"
 
 /**
  * Editable React Email starter templates (inspired by react.email/templates + Bold Promo Hero).
@@ -561,6 +562,7 @@ export function buildStarterTemplates() {
     buildOrderReceiptTemplate(),
     buildWeeklyDigestTemplate(),
     buildTeamInviteTemplate(),
+    ...buildReactEmailCatalogTemplates(),
   ]
 }
 

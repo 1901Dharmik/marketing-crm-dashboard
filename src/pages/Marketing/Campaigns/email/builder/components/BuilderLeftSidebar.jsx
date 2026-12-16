@@ -34,6 +34,7 @@ import {
   REACT_EMAIL_BLOCKS,
   REACT_EMAIL_SECTION_PRESETS,
 } from "../emailTemplatesData"
+import TemplatesSidebarTab from "./TemplatesSidebarTab"
 import { useEmailBuilderStore } from "../useEmailBuilderStore"
 
 const RAIL_TABS = [
@@ -388,44 +389,11 @@ export default function BuilderLeftSidebar() {
 
             {/* TEMPLATES TAB */}
             {activeTab === "templates" && (
-              <div className="space-y-2.5">
-                <p className="text-[11px] text-neutral-content">
-                  Official React Email layouts — click to load &amp; edit every block.
-                </p>
-                {starterTemplates.map((tpl) => {
-                  const isCurrent = doc?.name === tpl.name
-                  return (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => {
-                        applyStarterTemplate(tpl)
-                        toast.success(`Loaded "${tpl.name}" template`)
-                      }}
-                      className={`w-full rounded-xl border p-3 text-left transition-all cursor-pointer ${
-                        isCurrent
-                          ? "border-primary bg-primary-light/40"
-                          : "border-border bg-card hover:border-primary/60"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-xs font-semibold text-foreground">
-                          {tpl.name}
-                        </p>
-                        <span className="shrink-0 rounded-full bg-neutral-background px-2 py-0.5 text-[10px] font-medium text-neutral-content">
-                          {tpl.type}
-                        </span>
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-neutral-content">
-                        {tpl.previewText}
-                      </p>
-                      <p className="mt-1.5 text-[10px] font-medium text-primary">
-                        {tpl.sections.length} React Email sections
-                      </p>
-                    </button>
-                  )
-                })}
-              </div>
+              <TemplatesSidebarTab
+                templates={starterTemplates}
+                currentTemplateName={doc?.name}
+                onSelectTemplate={applyStarterTemplate}
+              />
             )}
 
             {/* LAYERS TAB (Figma-style outline tree) */}
